@@ -25,9 +25,9 @@ jobs:
           - wordpress: latest
             php: '8.3'
     env:
-      WP_PATH: ${{ runner.temp }}/wordpress
-      WP_CLI_PHAR: ${{ runner.temp }}/wp-cli.phar
-      PLUGIN_PATH: ${{ runner.temp }}/wordpress/wp-content/plugins/objectnest-cache
+      WP_PATH: ${{ github.workspace }}/.ci-wordpress
+      WP_CLI_PHAR: ${{ github.workspace }}/.ci-wp-cli.phar
+      PLUGIN_PATH: ${{ github.workspace }}/.ci-wordpress/wp-content/plugins/objectnest-cache
     services:
       mysql:
         image: mysql:8.0
