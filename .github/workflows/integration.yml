@@ -1,0 +1,92 @@
+name: WordPress and cache integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wordpress: '5.8'
+            php: '7.4'
+          - wordpress: '6.0'
+            php: '7.4'
+          - wordpress: '6.1'
+            php: '8.0'
+          - wordpress: latest
+            php: '8.3'
+    env:
+      WP_PATH: ${{ runner.temp }}/wordpress
+      WP_CLI_PHAR: ${{ runner.temp }}/wp-cli.phar
+      PLUGIN_PATH: ${{ runner.temp }}/wordpress/wp-content/plugins/objectnest-cache
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      memcached:
+        image: memcached:1.6-alpine
+        ports:
+          - 11211:11211
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+      - name: Set up PHP with Memcached
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, mbstring, mysqli, zip, memcached
+          coverage: none
+      - name: Lint PHP and run isolated backend contracts
+        run: |
+          find . -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -n tests/cache-contract.php memcached
+          php -n tests/cache-contract.php disk
+      - name: Install WordPress and the plugin
+        env:
+          WORDPRESS_VERSION: ${{ matrix.wordpress }}
+        run: |
+          curl -fsSLo "$WP_CLI_PHAR" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          php "$WP_CLI_PHAR" core download --path="$WP_PATH" --version="$WORDPRESS_VERSION" --skip-content
+          php "$WP_CLI_PHAR" config create --path="$WP_PATH" --dbname=wordpress --dbuser=wordpress --dbpass=wordpress --dbhost=127.0.0.1 --skip-check
+          php "$WP_CLI_PHAR" core install --path="$WP_PATH" --url=http://objectnest.test --title="ObjectNest CI" --admin_user=objectnest --admin_password=objectnest-ci-password --admin_email=ci@example.test --skip-email
+          mkdir -p "$PLUGIN_PATH"
+          cp -R assets includes templates index.php LICENSE.md object-cache-disk-template.php object-cache-memcached-template.php objectnest-cache.php readme.txt uninstall.php "$PLUGIN_PATH/"
+          php "$WP_CLI_PHAR" --path="$WP_PATH" plugin activate objectnest-cache
+      - name: Install and verify the Memcached drop-in
+        env:
+          OBJECTNEST_TEST_BACKEND: memcached
+        run: |
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-contract.php
+          sleep 6
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-ttl-check.php
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
+      - name: Install and verify the disk fallback drop-in
+        env:
+          OBJECTNEST_TEST_BACKEND: disk
+        run: |
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-contract.php
+          sleep 6
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-ttl-check.php
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
