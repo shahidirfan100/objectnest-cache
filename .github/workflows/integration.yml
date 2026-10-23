@@ -72,6 +72,16 @@ jobs:
           mkdir -p "$PLUGIN_PATH"
           cp -R assets includes templates index.php LICENSE.md object-cache-disk-template.php object-cache-memcached-template.php objectnest-cache.php readme.txt uninstall.php "$PLUGIN_PATH/"
           php "$WP_CLI_PHAR" --path="$WP_PATH" plugin activate objectnest-cache
+      - name: Install WordPress Plugin Check
+        if: matrix.wordpress == 'latest'
+        run: php "$WP_CLI_PHAR" --path="$WP_PATH" plugin install plugin-check --activate
+      - name: Run WordPress Plugin Check in update mode
+        if: matrix.wordpress == 'latest'
+        run: |
+          php "$WP_CLI_PHAR" --path="$WP_PATH" plugin check "$PLUGIN_PATH" \
+            --mode=update \
+            --format=json \
+            --require="$WP_PATH/wp-content/plugins/plugin-check/cli.php"
       - name: Install and verify the Memcached drop-in
         env:
           OBJECTNEST_TEST_BACKEND: memcached
