@@ -4,15 +4,15 @@ Tags: memcached, object cache, performance, cache, site health
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Persistent Memcached object caching with a clear dashboard, health statistics, safe connection controls, and an optional disk fallback.
+Connect WordPress to Memcached, check cache statistics, and use disk caching when Memcached is unavailable.
 
 == Description ==
 
-ObjectNest Cache makes persistent object caching understandable and manageable inside WordPress. It connects WordPress to a Memcached server through the standard `wp-content/object-cache.php` drop-in and explains whether the PHP extension, server, and drop-in are working.
+ObjectNest Cache connects WordPress to a Memcached server through `wp-content/object-cache.php`. The dashboard shows whether WordPress can reach the server and which cache drop-in is active.
 
 The plugin stays local-first. It does not create an account, send site data to a remote service, add frontend assets, or track visitors.
 
@@ -60,6 +60,11 @@ ObjectNest never overwrites an object-cache.php file it does not own. Memcached 
 The Flush action affects the connected cache backend's pool. Use it only when you understand whether that server is shared with other applications.
 
 == Changelog ==
+
+= 1.0.3 =
+* Keep the active cache drop-in in place until its replacement is ready.
+* Leave unrecognized drop-ins and symbolic links untouched.
+* Report missing cache templates instead of installing an incomplete drop-in.
 
 = 1.0.2 =
 * Restore the WordPress object-cache batch APIs and report only implemented cache features.
