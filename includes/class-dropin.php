@@ -24,19 +24,20 @@ class Dropin {
 	 * @return array
 	 */
 	public static function inspect() {
-		$path = self::path();
-		$data = array(
+		$path   = self::path();
+		$exists = file_exists( $path ) || is_link( $path );
+		$data   = array(
 			'path'     => $path,
-			'exists'   => file_exists( $path ),
+			'exists'   => $exists,
 			'ours'     => false,
-			'foreign'  => false,
+			'foreign'  => $exists,
 			'backend'  => '',
 			'endpoint' => '',
 			'host'     => '',
 			'port'     => 0,
 		);
 
-		if ( ! $data['exists'] || ! is_readable( $path ) ) {
+		if ( ! $exists || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return $data;
 		}
 
@@ -82,7 +83,12 @@ class Dropin {
 
 		if ( ! empty( $connection['success'] ) ) {
 			$content = self::memcached_content( $connection['host'], $connection['port'] );
-			$write   = self::install( $content );
+
+			if ( '' === $content ) {
+				return self::failure( 'template_missing', __( 'The bundled Memcached template could not be read. Reinstall ObjectNest Cache before connecting.', 'objectnest-cache' ) );
+			}
+
+			$write = self::install( $content );
 
 			if ( empty( $write['success'] ) ) {
 				return $write;
@@ -106,8 +112,9 @@ class Dropin {
 				$fallback['probe']  = $connection;
 				$fallback['code']   = 'fallback';
 				$fallback['message'] = __( 'Memcached was not reachable, so the disk fallback is active.', 'objectnest-cache' );
-				return $fallback;
 			}
+
+			return $fallback;
 		}
 
 		return $connection;
@@ -192,6 +199,11 @@ class Dropin {
 	 */
 	public static function install_disk() {
 		$template = self::template( 'object-cache-disk-template.php' );
+
+		if ( '' === $template ) {
+			return self::failure( 'template_missing', __( 'The bundled disk-cache template could not be read. Reinstall ObjectNest Cache before connecting.', 'objectnest-cache' ) );
+		}
+
 		$content  = self::header( 'disk' ) . $template;
 		$salt     = md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ( defined( 'DB_USER' ) ? DB_USER : '' ) . WP_CONTENT_DIR );
 		$content .= "\nif ( ! defined( 'OBJECTNEST_PREDEFINED_SERVER' ) ) { define( 'OBJECTNEST_PREDEFINED_SERVER', '' ); }\n";
@@ -217,10 +229,16 @@ class Dropin {
 	 * @return string
 	 */
 	private static function memcached_content( $host, $port ) {
+		$template = self::template( 'object-cache-memcached-template.php' );
+
+		if ( '' === $template ) {
+			return '';
+		}
+
 		$endpoint = $host . ':' . absint( $port );
 		$salt     = md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ( defined( 'DB_USER' ) ? DB_USER : '' ) . WP_CONTENT_DIR );
 		$content  = self::header( 'memcached' );
-		$content .= self::template( 'object-cache-memcached-template.php' );
+		$content .= $template;
 		$content .= "\nif ( ! defined( 'OBJECTNEST_PREDEFINED_SERVER' ) ) { define( 'OBJECTNEST_PREDEFINED_SERVER', " . self::string_literal( $endpoint ) . " ); }\n";
 		$content .= "if ( ! defined( 'WP_CACHE_KEY_SALT' ) ) { define( 'WP_CACHE_KEY_SALT', " . self::string_literal( $salt ) . " ); }\n";
 
@@ -260,7 +278,13 @@ class Dropin {
 			return '';
 		}
 
-		$content = file_get_contents( trailingslashit( self::plugin_dir() ) . $filename );
+		$path = trailingslashit( self::plugin_dir() ) . $filename;
+
+		if ( ! is_readable( $path ) ) {
+			return '';
+		}
+
+		$content = file_get_contents( $path );
 
 		if ( false === $content ) {
 			return '';
@@ -290,7 +314,7 @@ class Dropin {
 
 		$temp = tempnam( WP_CONTENT_DIR, 'objectnest-' );
 
-		if ( false === $temp || false === file_put_contents( $temp, $content, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents,PluginCheck.CodeAnalysis.WriteFile.PluginDirectoryWrite
+		if ( false === $temp || realpath( dirname( $temp ) ) !== realpath( WP_CONTENT_DIR ) || strlen( $content ) !== file_put_contents( $temp, $content, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents,PluginCheck.CodeAnalysis.WriteFile.PluginDirectoryWrite
 			if ( false !== $temp ) {
 				wp_delete_file( $temp );
 			}
@@ -298,18 +322,16 @@ class Dropin {
 			return self::failure( 'write_failed', __( 'The generated cache drop-in could not be written.', 'objectnest-cache' ) );
 		}
 
-		if ( $old['ours'] && file_exists( $path ) ) {
-			wp_delete_file( $path );
-		}
+		// Replace the working drop-in only after the new file is complete.
+		clearstatcache( true, $path );
 
-		$renamed = @rename( $temp, $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename
-
-		if ( ! $renamed ) {
-			$renamed = false !== @copy( $temp, $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.copy_copy
+		if ( self::inspect()['foreign'] ) {
 			wp_delete_file( $temp );
+			return self::failure( 'foreign_dropin', __( 'Another object-cache.php drop-in is already active. ObjectNest did not overwrite it.', 'objectnest-cache' ) );
 		}
 
-		if ( ! $renamed ) {
+		if ( ! @rename( $temp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename
+			wp_delete_file( $temp );
 			return self::failure( 'install_failed', __( 'The cache drop-in could not be moved into wp-content.', 'objectnest-cache' ) );
 		}
 

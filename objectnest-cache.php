@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ObjectNest Cache
  * Description: Manage WordPress Memcached object caching with live health stats, safe drop-in controls, and an optional disk fallback.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Shahid Irfan
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OBJECTNEST_VERSION', '1.0.2' );
+define( 'OBJECTNEST_VERSION', '1.0.3' );
 define( 'OBJECTNEST_PLUGIN_FILE', __FILE__ );
 define( 'OBJECTNEST_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OBJECTNEST_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
