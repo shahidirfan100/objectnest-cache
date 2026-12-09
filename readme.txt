@@ -4,7 +4,7 @@ Tags: memcached, object cache, performance, cache, site health
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,6 +66,10 @@ ObjectNest never overwrites an object-cache.php file it does not own. Memcached 
 The Flush action affects the connected cache backend's pool. Use it only when you understand whether that server is shared with other applications.
 
 == Changelog ==
+
+= 1.0.4 =
+* Updated the declared WordPress compatibility to 7.2 after integration tests.
+* Added a video walkthrough to the plugin description.
 
 = 1.0.3 =
 * Keep the active cache drop-in in place until its replacement is ready.
