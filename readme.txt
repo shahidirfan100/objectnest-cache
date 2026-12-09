@@ -14,6 +14,12 @@ Connect WordPress to Memcached, check cache statistics, and use disk caching whe
 
 ObjectNest Cache connects WordPress to a Memcached server through `wp-content/object-cache.php`. The dashboard shows whether WordPress can reach the server and which cache drop-in is active.
 
+= Video walkthrough =
+
+Connect Memcached, verify the active cache backend, and recognize when the plugin falls back to disk.
+
+https://www.youtube.com/watch?v=I3cdZdbID8U
+
 The plugin stays local-first. It does not create an account, send site data to a remote service, add frontend assets, or track visitors.
 
 == Features ==
