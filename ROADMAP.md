@@ -40,3 +40,9 @@ WordPress.org directory API snapshot, December 2, 2026. Installs are directory b
 | Combine with page caching in one plugin | No | No | No | No | Yes | Yes |
 
 The [WordPress Transients API documentation](https://developer.wordpress.org/apis/transients/) notes that persistent object caching changes where transients are stored. That makes compatibility checks more valuable than adding unmeasured performance claims. The next release should prioritize integration coverage and operational safety over feature parity.
+
+## WordPress 7.2 compatibility and next audit priority
+
+[Redis Object Cache](https://wordpress.org/plugins/redis-cache/): Redis Object Cache focuses on Redis. Emphasize ObjectNest's alternative backends and ownership checks: verify foreign drop-ins are preserved and both supported backends recover without losing data outside their cache scope.
+
+Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
