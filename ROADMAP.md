@@ -1,11 +1,39 @@
 # ObjectNest Cache roadmap
 
-## Now (1.0.3 candidate)
+## WordPress.org priorities for 12 December 2026
+
+GitHub readme stable tag **1.0.4**. [Directory snapshot](https://wordpress.org/plugins/objectnest-cache/) **1.0.4**, 10+ active installations.
+
+Help a host identify the active backend and understand when disk storage is in use. Document the PHP extension required for each route.
+
+### Alternatives a user might consider
+
+| Directory listing | Documented workflow | Active installs |
+| --- | --- | --- |
+| [Listing](https://wordpress.org/plugins/memcached/) | Memcached Object Cache connects WordPress to a Memcached server using the memcache extension. | 10+ |
+| [Listing](https://wordpress.org/plugins/sqlite-object-cache/) | SQLite Object Cache offers local persistence using SQLite3. | 10,000+ |
+
+These are published descriptions and rounded install bands observed on the review date. They do not measure search position or comparative performance.
+
+### Next two decisions
+
+1. **First release check** — On a disposable install, verify the directory ZIP preserves an unrelated drop-in during connect, replacement and uninstall. Record the original file hash.
+2. **Next milestone** — Test a shared pool with two isolated fixtures. Document the actual flush scope before recommending it. Report offline admin latency, disk writes and recovery time separately.
+
+### Listing experiment
+
+- **Proposed short description** — Connect WordPress to Memcached, verify the active object cache and see when disk fallback is in use.
+- **First screenshot** — Show healthy Memcached, an unavailable service and a restored connection. Name the active backend on each screen.
+- **FAQ to answer** — How do I know which cache backend WordPress is using?
+
+Record the first 20 WordPress.org results for “Memcached WordPress disk fallback” in the same locale each week for eight weeks. Record absence as outside the first 20. Keep the slug fixed. Compare four weeks before and after the description change, log release dates and track the public install band. Treat 20+ active installs as a planning target, not a prediction. If visibility improves without a band change, observe five first-time users attempting the pictured task before adding features.
+
+## Earlier 1.0.3 acceptance criteria
 
 - Preserve the working drop-in during reconnects and refuse incomplete templates. Evidence: the 1.0.2 installer deletes the old file before attempting replacement; the replacement test checks that the live path is never deleted first.
 - Apply the same ownership check to install, disconnect, and uninstall. An unknown file or link should be left alone.
 
-## Next (1.0.4 proposal)
+## 1.0.4 checks to retain
 
 - Verify whether repeated connection probes measurably slow wp-admin when Memcached is offline; measure healthy and timeout cases before changing probe behavior.
 - Add a disposable shared-pool integration case. The current flush warning describes a pool-wide operation; do not promise per-site isolation without proving it.
@@ -40,9 +68,3 @@ WordPress.org directory API snapshot, December 2, 2026. Installs are directory b
 | Combine with page caching in one plugin | No | No | No | No | Yes | Yes |
 
 The [WordPress Transients API documentation](https://developer.wordpress.org/apis/transients/) notes that persistent object caching changes where transients are stored. That makes compatibility checks more valuable than adding unmeasured performance claims. The next release should prioritize integration coverage and operational safety over feature parity.
-
-## WordPress 7.2 compatibility and next audit priority
-
-[Redis Object Cache](https://wordpress.org/plugins/redis-cache/): Redis Object Cache focuses on Redis. Emphasize ObjectNest's alternative backends and ownership checks: verify foreign drop-ins are preserved and both supported backends recover without losing data outside their cache scope.
-
-Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
