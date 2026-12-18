@@ -48,6 +48,8 @@ async function test(browser, role) {
         await page.keyboard.press('Tab');
         await clear.focus();
         assert.equal(await clear.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        await clear.blur();
+        await page.evaluate(() => document.fonts.ready);
         for (const width of [1440, 1100, 960, 768, 320, 390]) {
             await page.setViewportSize({ width, height: 1050 });
             for (const selection of ['custom', 'auto']) {
@@ -66,10 +68,38 @@ async function test(browser, role) {
                     return found;
                 });
                 assert.deepEqual(issues, [], width + ' ' + selection + ' ' + JSON.stringify(issues));
+                // Capture the WordPress.org gallery in readme order, without a focus ring.
+                await mode.blur();
+                await page.evaluate(() => window.scrollTo(0, 0));
+                if (live && width === 1440 && selection === 'auto') {
+                    await page.locator('.objectnest-shell').screenshot({ path: 'screens/screenshot-1.png' });
+                    const start = await page.locator('.objectnest-content-grid').boundingBox();
+                    const end = await page.locator('.objectnest-stats').boundingBox();
+                    await page.screenshot({
+                        path: 'screens/screenshot-2.png', fullPage: true,
+                        clip: { ...start, height: end.y + end.height - start.y + 21 }
+                    });
+                }
+                if (!live && width === 1440 && selection === 'custom') {
+                    await page.locator('.objectnest-shell').screenshot({ path: 'screens/screenshot-3.png' });
+                }
                 if (selection === 'auto' || width === 1440) {
                     await page.screenshot({ path: 'screens/' + process.env.OBJECTNEST_TEST_BACKEND + '-' + width + '-' + selection + '.png', fullPage: true });
                 }
             }
+        }
+        if (live) {
+            const widgetContext = await browser.newContext({
+                baseURL, storageState: await context.storageState(),
+                viewport: { width: 1280, height: 1050 }, deviceScaleFactor: 2
+            });
+            const home = await widgetContext.newPage();
+            await home.goto('/wp-admin/index.php', { waitUntil: 'domcontentloaded' });
+            const widget = home.locator('#objectnest_cache_dashboard_widget');
+            await widget.locator('.objectnest-widget-metrics').waitFor();
+            await home.evaluate(() => document.fonts.ready);
+            await widget.screenshot({ path: 'screens/screenshot-4.png' });
+            await widgetContext.close();
         }
         page.once('dialog', dialog => dialog.dismiss());
         await clear.click();
