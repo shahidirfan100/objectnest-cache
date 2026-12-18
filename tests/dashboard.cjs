@@ -71,17 +71,21 @@ async function test(browser, role) {
                 // Capture the WordPress.org gallery in readme order, without a focus ring.
                 await mode.blur();
                 await page.evaluate(() => window.scrollTo(0, 0));
-                if (live && width === 1440 && selection === 'auto') {
-                    await page.locator('.objectnest-shell').screenshot({ path: 'screens/screenshot-1.png' });
-                    const start = await page.locator('.objectnest-content-grid').boundingBox();
-                    const end = await page.locator('.objectnest-stats').boundingBox();
-                    await page.screenshot({
-                        path: 'screens/screenshot-2.png', fullPage: true,
-                        clip: { ...start, height: end.y + end.height - start.y + 21 }
+                if (width === 1440 && ((live && selection === 'auto') || (!live && selection === 'custom'))) {
+                    // Measure document coordinates after Playwright has scrolled the form into view.
+                    const { overview, details } = await page.evaluate(() => {
+                        const shell = document.querySelector('.objectnest-shell').getBoundingClientRect();
+                        const health = document.querySelector('#objectnest-health-heading').closest('section').getBoundingClientRect();
+                        const frame = top => ({
+                            x: shell.left + scrollX - 12, y: top + scrollY - 12,
+                            width: shell.width + 24, height: shell.bottom - top + 24
+                        });
+                        return { overview: frame(shell.top), details: frame(health.top) };
                     });
-                }
-                if (!live && width === 1440 && selection === 'custom') {
-                    await page.locator('.objectnest-shell').screenshot({ path: 'screens/screenshot-3.png' });
+                    await page.screenshot({ fullPage: true, clip: overview, path: live ? 'screens/screenshot-1.png' : 'screens/screenshot-3.png' });
+                    if (live) {
+                        await page.screenshot({ fullPage: true, clip: details, path: 'screens/screenshot-2.png' });
+                    }
                 }
                 if (selection === 'auto' || width === 1440) {
                     await page.screenshot({ path: 'screens/' + process.env.OBJECTNEST_TEST_BACKEND + '-' + width + '-' + selection + '.png', fullPage: true });
