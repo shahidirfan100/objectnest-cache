@@ -26,6 +26,20 @@ async function test(browser, role) {
     ]);
     await page.waitForLoadState('load');
     assert.ok((await context.cookies()).some(cookie => cookie.name.startsWith('wordpress_logged_in_')), role + ' authenticated');
+    if (process.env.OBJECTNEST_UPGRADE) {
+        const notice = page.getByText('ObjectNest updated the Memcached drop-in.', { exact: false });
+        await notice.waitFor();
+        await page.getByRole('button', { name: 'Clear object cache' }).waitFor();
+        assert.equal(await page.locator('#objectnest-fallback').inputValue(), 'none');
+        assert.equal(await page.locator('#objectnest-port').inputValue(), '11211');
+        await page.goto(dashboard);
+        assert.equal(await notice.count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Reconnect' }).count(), 0);
+        assert.deepEqual(errors, []);
+        await context.close();
+        console.log('Automatic upgrade and repeat dashboard visit passed');
+        return;
+    }
     const denied = await context.request.post(action, {
         form: { action: 'objectnest_flush', _wpnonce: 'invalid' }, maxRedirects: 0
     });
@@ -120,6 +134,10 @@ async function test(browser, role) {
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome' });
     try {
+        if (process.env.OBJECTNEST_UPGRADE) {
+            await test(browser, 'administrator');
+            return;
+        }
         for (const role of ['administrator', 'editor', 'author', 'contributor', 'subscriber']) {
             await test(browser, role);
         }

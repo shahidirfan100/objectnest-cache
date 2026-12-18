@@ -4,7 +4,7 @@ Tags: memcached, object cache, performance, cache, site health
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,7 +67,9 @@ ObjectNest never overwrites an object-cache.php file it does not own. Memcached 
 
 = How do I upgrade an existing Memcached connection? =
 
-Review the saved endpoint and fallback choice, then select Reconnect. Until you do, the old drop-in can still clear the whole server through WP-CLI or another plugin. ObjectNest disables its own Clear button until WordPress loads the updated drop-in. Every Memcached reconnect starts a cold cache. If several web servers serve the same installation, deploy the same generated object-cache.php to every node. Independent reconnects create separate caches. Clear any old cache before reusing an earlier drop-in on a dedicated server.
+Open the WordPress Dashboard or ObjectNest as an administrator. ObjectNest replaces an unmodified 1.0.4 Memcached drop-in using the active endpoint and reloads the page once. The new cache starts empty. Current 1.1.0 connections and disk storage stay in place. No WP Rocket purge is required.
+
+If the file differs from the original or cannot be replaced, review the warning and your saved settings before choosing Reconnect. Until the legacy file is replaced, other callers can still clear the whole pool. For installations with multiple web servers, distribute the same generated object-cache.php to all nodes.
 
 = What does Clear object cache affect? =
 
@@ -80,6 +82,10 @@ Requests already in progress can finish with the previous prefix. Old entries us
 Check the active drop-in on the ObjectNest dashboard. Test connection checks whether Memcached is reachable. It does not switch backends. Disk fallback is selected at connection time. Choose Retry Memcached to return to memory caching when the server recovers.
 
 == Changelog ==
+
+= 1.1.1 =
+* Upgrade the original 1.0.4 Memcached drop-in on the first administrator dashboard visit. Preserve its endpoint and show a recovery notice on failure.
+* Request PHP OPcache invalidation for the changed drop-in only.
 
 = 1.1.0 =
 * Show server metrics only when available, distinguish warnings from successful checks and improve small-screen controls.

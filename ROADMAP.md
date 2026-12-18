@@ -1,5 +1,9 @@
 # ObjectNest Cache roadmap
 
+## 1.1.1 candidate
+
+The first administrator visit to either dashboard now upgrades a verified 1.0.4 Memcached drop-in. This supersedes the manual reconnect step below. Keep the active endpoint, saved options, unrelated files and existing 1.1.0 connection IDs intact. Test a failed replacement, a successful upgrade, one reload and a second visit with no rewrite. Confirm the manual recovery path on a host with restricted filesystem permissions before publication. The reported WP Rocket timing has no confirmed cause.
+
 ## 1.1.0 release candidate · 18 December 2026
 
 [Pull request #7](https://github.com/shahidirfan100/objectnest-cache/pull/7) targets shared Memcached hosting. The last version on main when this work started was 1.0.4. This entry tracks the candidate. Publication is a separate step.

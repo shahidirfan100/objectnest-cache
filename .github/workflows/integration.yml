@@ -140,7 +140,22 @@ jobs:
           wpcli eval 'if ( "1.0.4" !== OBJECTNEST_VERSION || ! wp_cache_set("legacy","old","upgrade") ) WP_CLI::error("Invalid baseline");'
           unzip -oq "$RUNNER_TEMP/objectnest-cache.zip" -d "$WP_PATH/wp-content/plugins"
           wpcli eval 'if ( "1.0.4" === OBJECTNEST_VERSION || \ObjectNest\Cache\Dropin::flush_cache()["success"] || "old" !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Legacy flush guard failed");'
-          wpcli eval-file tests/wp-install-backend.php
+          dropin="$WP_PATH/wp-content/object-cache.php"
+          sha256sum "$dropin" > "$RUNNER_TEMP/legacy.sha256"
+          mv "$PLUGIN_PATH/object-cache-memcached-template.php" "$RUNNER_TEMP/template.php"
+          wpcli eval 'if ( "template_missing" !== \ObjectNest\Cache\Dropin::upgrade_legacy()["code"] ) WP_CLI::error("Missing template protection failed");'
+          sha256sum -c "$RUNNER_TEMP/legacy.sha256"
+          mv "$RUNNER_TEMP/template.php" "$PLUGIN_PATH/object-cache-memcached-template.php"
+          php -d opcache.enable_cli=1 -d opcache.revalidate_freq=60 -d opcache.file_update_protection=0 -S 127.0.0.1:8090 -t "$WP_PATH" >> "$RUNNER_TEMP/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" OBJECTNEST_UPGRADE=1 node tests/dashboard.cjs
+          kill "$server"
+          wait "$server" || true
+          trap - EXIT
+          sha256sum "$dropin" > "$RUNNER_TEMP/current.sha256"
+          wpcli eval 'if ( null !== \ObjectNest\Cache\Dropin::upgrade_legacy() ) WP_CLI::error("Current drop-in replaced");'
+          sha256sum -c "$RUNNER_TEMP/current.sha256"
           wpcli eval 'if ( "none" !== \ObjectNest\Cache\Config::get()["fallback"] ) WP_CLI::error("Settings lost"); if ( false !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Stale legacy value"); if ( ! \ObjectNest\Cache\Dropin::flush_cache()["success"] ) WP_CLI::error("Clear failed");'
           wpcli eval-file tests/wp-disconnect.php
       - name: Check offline status, disk fallback and recovery
