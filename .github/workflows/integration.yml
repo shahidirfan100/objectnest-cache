@@ -158,14 +158,17 @@ jobs:
         if: matrix.php == '8.4'
         run: |
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-          # WP-CLI replaces the file between HTTP requests in a different process.
-          php -d opcache.revalidate_freq=0 -d opcache.file_update_protection=0 -S 127.0.0.1:8090 -t "$WP_PATH" > "$RUNNER_TEMP/http.log" 2>&1 &
-          server=$!
-          trap 'kill "$server" || true' EXIT
           for backend in memcached disk; do
             export OBJECTNEST_TEST_BACKEND="$backend"
             php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+            # Boot each browser fixture with its own PHP process and the installed drop-in.
+            php -S 127.0.0.1:8090 -t "$WP_PATH" >> "$RUNNER_TEMP/http.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" || true' EXIT
             node tests/dashboard.cjs
+            kill "$server"
+            wait "$server" || true
+            trap - EXIT
             php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
           done
       - name: Check debug logs for plugin errors

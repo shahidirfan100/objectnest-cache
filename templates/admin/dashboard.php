@@ -164,11 +164,11 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 					<div class="objectnest-form-grid">
 						<div class="objectnest-field objectnest-field--wide">
 							<label for="objectnest-mode"><?php esc_html_e( 'Server selection', 'objectnest-cache' ); ?></label>
-							<select id="objectnest-mode" name="objectnest_settings[mode]">
+							<select id="objectnest-mode" aria-describedby="objectnest-mode-help" name="objectnest_settings[mode]">
 								<option value="auto" <?php selected( $objectnest_settings['mode'], 'auto' ); ?>><?php esc_html_e( 'Automatic discovery', 'objectnest-cache' ); ?></option>
 								<option value="custom" <?php selected( $objectnest_settings['mode'], 'custom' ); ?>><?php esc_html_e( 'Use a custom endpoint', 'objectnest-cache' ); ?></option>
 							</select>
-							<p class="description"><?php esc_html_e( 'Automatic discovery checks local ports and supported SiteGround setups.', 'objectnest-cache' ); ?></p>
+							<p class="description" id="objectnest-mode-help"><?php esc_html_e( 'Use the host and port from your provider for a custom endpoint.', 'objectnest-cache' ); ?></p>
 						</div>
 						<div class="objectnest-field objectnest-custom-field">
 							<label for="objectnest-host"><?php esc_html_e( 'Host', 'objectnest-cache' ); ?></label>
@@ -180,11 +180,11 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 						</div>
 						<div class="objectnest-field objectnest-field--wide">
 							<label for="objectnest-fallback"><?php esc_html_e( 'If Memcached fails during connection', 'objectnest-cache' ); ?></label>
-							<select id="objectnest-fallback" name="objectnest_settings[fallback]">
+							<select id="objectnest-fallback" aria-describedby="objectnest-fallback-help" name="objectnest_settings[fallback]">
 								<option value="disk" <?php selected( $objectnest_settings['fallback'], 'disk' ); ?>><?php esc_html_e( 'Use the disk fallback', 'objectnest-cache' ); ?></option>
 								<option value="none" <?php selected( $objectnest_settings['fallback'], 'none' ); ?>><?php esc_html_e( 'Do not install a fallback', 'objectnest-cache' ); ?></option>
 							</select>
-							<p class="description"><?php esc_html_e( 'Fallback applies when you connect or retry.', 'objectnest-cache' ); ?></p>
+							<p class="description" id="objectnest-fallback-help"><?php esc_html_e( 'Fallback applies when you connect or retry.', 'objectnest-cache' ); ?></p>
 						</div>
 					</div>
 					<div class="objectnest-form-footer">

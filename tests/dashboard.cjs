@@ -10,6 +10,11 @@ async function test(browser, role) {
     page.setDefaultTimeout(30000);
     const errors = [];
     page.on('pageerror', error => errors.push({ url: page.url(), stack: error.stack }));
+    page.on('response', response => {
+        if (response.request().isNavigationRequest()) {
+            console.log(role, response.status(), new URL(response.url()).pathname);
+        }
+    });
     await page.goto('/wp-login.php?redirect_to=' + encodeURIComponent(baseURL + dashboard));
     console.log(role, await page.locator('#loginform').getAttribute('action'));
     await page.fill('#user_login', role === 'administrator' ? 'objectnest' : role);
@@ -40,6 +45,9 @@ async function test(browser, role) {
         assert.equal(await page.locator('.objectnest-stats dd').count(), live ? 8 : 0);
         const mode = page.locator('#objectnest-mode');
         const host = page.locator('#objectnest-host');
+        await page.keyboard.press('Tab');
+        await clear.focus();
+        assert.equal(await clear.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
         for (const width of [1440, 1100, 960, 768, 320, 390]) {
             await page.setViewportSize({ width, height: 1050 });
             for (const selection of ['custom', 'auto']) {

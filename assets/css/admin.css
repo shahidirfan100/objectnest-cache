@@ -267,6 +267,8 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.objectnest-content-grid .objectnest-panel { display: flex; flex-direction: column; }
+.objectnest-health-list, .objectnest-settings-form { flex: 1; }
 .objectnest-panel-heading { margin-bottom: 16px; gap: 8px; }
 .objectnest-panel-heading code,
 .objectnest-widget-heading code {
