@@ -1,6 +1,39 @@
 # ObjectNest Cache roadmap
 
-## WordPress.org priorities for 12 December 2026
+## 1.1.0 release candidate · 18 December 2026
+
+[Pull request #7](https://github.com/shahidirfan100/objectnest-cache/pull/7) targets shared Memcached hosting. The last version on main when this work started was 1.0.4. This entry tracks the candidate. Publication is a separate step.
+
+### Changes and upgrade
+
+- Clear the installation’s cache by changing the prefix used for subsequent reads and writes. No Memcached flush_all command is needed. The marker uses the cache salt, database name and table prefix. In-flight requests can finish with the previous prefix. Old items occupy space until expiry or eviction.
+- Each independent installation sharing a pool should have a distinct WP_CACHE_KEY_SALT. One clear covers the whole installation, including network sites. This scope does not establish multisite compatibility.
+- On upgrade, verify the saved host, port and fallback choice, then select Reconnect. The dashboard blocks clearing with a legacy Memcached drop-in. Other callers can still issue a pool-wide flush through the old drop-in until replacement. A nonzero delay returns false with the new drop-in.
+- If the server check fails, the dashboard distinguishes the installed Memcached drop-in from active disk storage. A failed connection attempt can install disk fallback. Retry Memcached switches back after recovery.
+- For rollback, disconnect the new drop-in first. Restore the previous plugin with object caching disconnected. Do not restore a stale drop-in or use the older pool-wide clear on a shared server.
+
+### Acceptance evidence
+
+- [Initial integration run](https://github.com/shahidirfan100/objectnest-cache/actions/runs/50284063739) passed WordPress 5.8 and 6.0 with PHP 7.4, 6.1 with PHP 8.0 and 7.2 with PHP 8.3. Plugin Check ran in update mode on 7.2.
+- A second cache instance used the same Memcached server and salt with another table prefix. Its value survived dashboard and WordPress API clears. The isolated suite also covers failed marker writes, marker eviction and delayed requests.
+- The unrelated drop-in fixture retained SHA-256 `eccbdc1b11a0b21419a35d2f89c7b3ca202ea40a4ffd684e987e6fe90e14dd2d` through connect, disk replacement, clear, disconnect and uninstall. Its comment intentionally mentions ObjectNest.
+- The integration workflow installs a ZIP on disposable sites. It checks five standard WordPress roles in Chrome, desktop and mobile layouts, invalid nonces, and debug logs on PHP 8.4. Automated accounts do not establish usability for first-time customers.
+
+- The [recovery fixture](https://github.com/shahidirfan100/objectnest-cache/actions/runs/50284752837/job/155099715864) measured 1.92 ms to build status on a refused localhost connection, 1.46 ms on disk and 1.29 ms after recovery. Writing 100 one-KiB items took 16.85 ms. Reconnecting took 2.46 ms. These are single CI samples of individual functions. The browser step later failed on the subscriber profile transition. The full upgrade and browser checks must pass on the final revision.
+
+### Remaining release checks
+
+1. Require the automated in-place 1.0.4 upgrade test to pass on the release commit. Confirm that the old dashboard clear is blocked and Reconnect preserves settings. Check a second site with identical table prefixes and independent salts.
+2. After publication, install the actual WordPress.org ZIP on a clean site and repeat the foreign-file hash check. Compare the shipped file list with the reviewed ZIP.
+3. Ask five new administrators to identify the active backend, explain what Clear affects and restore Memcached after fallback. Record task completion and incorrect answers before changing the wording.
+
+### Next development priorities
+
+1. **Recovery under load.** Measure full wp-admin request latency at the median and 95th percentile across 100 healthy, refused and timed-out requests each. Track disk bytes and reconnect duration separately. Confirm that option changes made during fallback survive the return to Memcached before recommending unattended switching.
+2. **Multisite.** Exercise network activation, blog switching, global groups and access by site administrators. Decide who may reconnect or clear a network-wide drop-in before advertising support.
+3. **Directory positioning.** [Memcached Object Cache](https://wordpress.org/plugins/memcached/) uses PECL memcache and [SQLite Object Cache](https://wordpress.org/plugins/sqlite-object-cache/) uses SQLite3. Show the PECL memcached requirement, installation-wide clear and manual recovery in the first screenshot. Run the listing experiment below after publication. Keep comparisons about supported operations until comparable workloads have been measured.
+
+## Historical WordPress.org priorities for 12 December 2026
 
 GitHub readme stable tag **1.0.4**. [Directory snapshot](https://wordpress.org/plugins/objectnest-cache/) **1.0.4**, 10+ active installations.
 

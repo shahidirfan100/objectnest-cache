@@ -121,6 +121,28 @@ jobs:
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-ttl-check.php
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
 
+      - name: Check out the previous plugin for the upgrade test
+        if: matrix.php == '8.4'
+        uses: actions/checkout@v4
+        with:
+          ref: 1f2d9961bd20ccda4bc33b8dbd8f625f456915f2
+          path: .ci-previous
+          persist-credentials: false
+      - name: Upgrade an installation with a live 1.0.4 drop-in
+        if: matrix.php == '8.4'
+        env:
+          OBJECTNEST_TEST_BACKEND: memcached
+        run: |
+          wpcli() { php "$WP_CLI_PHAR" --path="$WP_PATH" "$@"; }
+          cp -R .ci-previous/{assets,includes,templates,*.php,readme.txt} "$PLUGIN_PATH/"
+          wpcli option update objectnest_settings '{"mode":"custom","host":"127.0.0.1","port":11211,"fallback":"none"}' --format=json
+          wpcli eval-file tests/wp-install-backend.php
+          wpcli eval 'if ( "1.0.4" !== OBJECTNEST_VERSION || ! wp_cache_set("legacy","old","upgrade") ) WP_CLI::error("Invalid baseline");'
+          unzip -oq "$RUNNER_TEMP/objectnest-cache.zip" -d "$WP_PATH/wp-content/plugins"
+          wpcli eval 'if ( "1.0.4" === OBJECTNEST_VERSION || \ObjectNest\Cache\Dropin::flush_cache()["success"] || "old" !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Legacy flush guard failed");'
+          wpcli eval-file tests/wp-install-backend.php
+          wpcli eval 'if ( "none" !== \ObjectNest\Cache\Config::get()["fallback"] || false !== wp_cache_get("legacy","upgrade") || ! \ObjectNest\Cache\Dropin::flush_cache()["success"] ) WP_CLI::error("Reconnect failed");'
+          wpcli eval-file tests/wp-disconnect.php
       - name: Check offline status, disk fallback and recovery
         if: matrix.php == '8.4'
         env:

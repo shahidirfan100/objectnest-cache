@@ -9,13 +9,18 @@ async function test(browser, role) {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto('/wp-login.php');
+    page.on('pageerror', error => errors.push({ url: page.url(), stack: error.stack }));
+    await page.goto('/wp-login.php?redirect_to=' + encodeURIComponent(baseURL + dashboard));
     console.log(role, await page.locator('#loginform').getAttribute('action'));
     await page.fill('#user_login', role === 'administrator' ? 'objectnest' : role);
     await page.fill('#user_pass', 'objectnest-ci-password');
-    await Promise.all([page.waitForURL('**/wp-admin/**'), page.click('#wp-submit')]);
-    const response = await page.goto(dashboard);
+    // Open the target directly after login so the subscriber profile is never interrupted mid-load.
+    const [response] = await Promise.all([
+        page.waitForResponse(res => res.url() === baseURL + dashboard && res.request().isNavigationRequest()),
+        page.click('#wp-submit')
+    ]);
+    await page.waitForLoadState('load');
+    assert.ok((await context.cookies()).some(cookie => cookie.name.startsWith('wordpress_logged_in_')), role + ' authenticated');
     const denied = await context.request.post(action, {
         form: { action: 'objectnest_flush', _wpnonce: 'invalid' }, maxRedirects: 0
     });
