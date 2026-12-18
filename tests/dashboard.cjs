@@ -35,10 +35,33 @@ async function test(browser, role) {
         const expected = process.env.OBJECTNEST_TEST_BACKEND === 'disk' ? 'Disk fallback is active' : 'Memcached is connected';
         assert.equal((await state.innerText()).trim(), expected);
         assert.ok(await clear.isVisible(), await page.locator('.objectnest-action-bar').innerText());
-        for (const width of [1440, 390]) {
+        const live = process.env.OBJECTNEST_TEST_BACKEND === 'memcached';
+        assert.equal(await page.locator('.objectnest-metric').count(), live ? 4 : 0);
+        assert.equal(await page.locator('.objectnest-stats dd').count(), live ? 8 : 0);
+        const mode = page.locator('#objectnest-mode');
+        const host = page.locator('#objectnest-host');
+        for (const width of [1440, 1100, 960, 768, 320, 390]) {
             await page.setViewportSize({ width, height: 1050 });
-            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Overflow at ' + width);
-            await page.screenshot({ path: 'screens/' + process.env.OBJECTNEST_TEST_BACKEND + '-' + width + '.png', fullPage: true });
+            for (const selection of ['custom', 'auto']) {
+                await mode.selectOption(selection);
+                assert.equal(await host.isVisible(), selection === 'custom');
+                const issues = await page.locator('.objectnest-shell').evaluate(shell => {
+                    const found = [];
+                    if (document.documentElement.scrollWidth > innerWidth + 1) found.push('page overflow');
+                    for (const el of shell.querySelectorAll('button, input, select, p, label, h1, h2, dt, dd, strong, code')) {
+                        if (!el.offsetWidth) continue;
+                        const rect = el.getBoundingClientRect();
+                        if (rect.left < -1 || rect.right > innerWidth + 1) found.push('clipped ' + el.tagName);
+                        if (parseFloat(getComputedStyle(el).fontSize) < 13) found.push('small type ' + el.tagName);
+                        if (el.matches('button,input,select') && rect.height < 44) found.push('short control ' + el.id);
+                    }
+                    return found;
+                });
+                assert.deepEqual(issues, [], width + ' ' + selection + ' ' + JSON.stringify(issues));
+                if (selection === 'auto' || width === 1440) {
+                    await page.screenshot({ path: 'screens/' + process.env.OBJECTNEST_TEST_BACKEND + '-' + width + '-' + selection + '.png', fullPage: true });
+                }
+            }
         }
         page.once('dialog', dialog => dialog.dismiss());
         await clear.click();

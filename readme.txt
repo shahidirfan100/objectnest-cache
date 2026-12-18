@@ -55,7 +55,7 @@ If Memcached is unavailable, choose the optional disk fallback. Disk fallback is
 == Screenshots ==
 
 1. Review the cache state, connection controls, summary metrics, and health checks from the ObjectNest dashboard.
-2. Inspect the Memcached statistics area and choose automatic discovery from the connection settings panel.
+2. Review connection health and Memcached statistics with automatic discovery selected.
 3. Configure a custom Memcached host and port while keeping the fallback choice visible.
 4. Monitor live Memcached health metrics from the WordPress Dashboard widget.
 
@@ -82,6 +82,7 @@ Check the active drop-in on the ObjectNest dashboard. Test connection checks whe
 == Changelog ==
 
 = 1.1.0 =
+* Show server metrics only when available, distinguish warnings from successful checks and improve small-screen controls.
 * Limit Memcached clearing to one WordPress installation. Reconnect after updating to replace the older drop-in.
 * Show the scope of each clear operation and block the dashboard action on older Memcached drop-ins.
 * Check the generated header before replacing or removing a drop-in.
