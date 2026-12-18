@@ -1,0 +1,55 @@
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+const baseURL = 'http://127.0.0.1:8090';
+const dashboard = '/wp-admin/admin.php?page=objectnest-cache';
+const action = '/wp-admin/admin-post.php';
+
+async function test(browser, role) {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1050 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/wp-login.php');
+    await page.fill('#user_login', role === 'administrator' ? 'objectnest' : role);
+    await page.fill('#user_pass', 'objectnest-ci-password');
+    await Promise.all([page.waitForURL('**/wp-admin/**'), page.click('#wp-submit')]);
+    const response = await page.goto(dashboard);
+    const denied = await context.request.post(action, {
+        form: { action: 'objectnest_flush', _wpnonce: 'invalid' }, maxRedirects: 0
+    });
+    assert.equal(denied.status(), 403, role + ' invalid nonce');
+    if (role !== 'administrator') {
+        assert.equal(response.status(), 403, role + ' access');
+        assert.match(await denied.text(), /Access denied/);
+    } else {
+        assert.equal(response.status(), 200);
+        const clear = page.getByRole('button', { name: 'Clear object cache' });
+        await clear.waitFor();
+        for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: 1050 });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Overflow at ' + width);
+            await page.screenshot({ path: 'screens/' + process.env.OBJECTNEST_TEST_BACKEND + '-' + width + '.png', fullPage: true });
+        }
+        page.once('dialog', dialog => dialog.dismiss());
+        await clear.click();
+        assert.equal(page.url(), baseURL + dashboard);
+        page.once('dialog', dialog => dialog.accept());
+        await Promise.all([page.waitForURL(/objectnest_notice_type=success/), clear.click()]);
+        await page.getByText('Cleared the object cache for this WordPress installation.', { exact: false }).first().waitFor();
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log(role + ' passed');
+}
+
+(async () => {
+    const browser = await chromium.launch({ channel: 'chrome' });
+    try {
+        for (const role of ['administrator', 'editor', 'author', 'contributor', 'subscriber']) {
+            await test(browser, role);
+        }
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });
