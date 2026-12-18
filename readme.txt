@@ -67,7 +67,7 @@ ObjectNest never overwrites an object-cache.php file it does not own. Memcached 
 
 = How do I upgrade an existing Memcached connection? =
 
-Review the saved endpoint and fallback choice, then select Reconnect. Until you do, the old drop-in can still clear the whole server through WP-CLI or another plugin. ObjectNest disables its own Clear button until WordPress loads the updated drop-in. Expect a cold cache after switching. Clear any old cache before reusing an earlier drop-in on a dedicated server.
+Review the saved endpoint and fallback choice, then select Reconnect. Until you do, the old drop-in can still clear the whole server through WP-CLI or another plugin. ObjectNest disables its own Clear button until WordPress loads the updated drop-in. Every Memcached reconnect starts a cold cache. If several web servers serve the same installation, deploy the same generated object-cache.php to every node. Independent reconnects create separate caches. Clear any old cache before reusing an earlier drop-in on a dedicated server.
 
 = What does Clear object cache affect? =
 

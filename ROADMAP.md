@@ -6,7 +6,7 @@
 
 ### Changes and upgrade
 
-- Clear the installation’s cache by changing the prefix used for subsequent reads and writes. No Memcached flush_all command is needed. The marker uses the cache salt, database name and table prefix. In-flight requests can finish with the previous prefix. Old items occupy space until expiry or eviction.
+- Clear the installation’s cache by changing the prefix used for subsequent reads and writes. No Memcached flush_all command is needed. The marker uses a generated connection ID, cache salt, database name and table prefix. Reconnecting starts a fresh cache so an earlier connection cannot supply outdated options. Web nodes for one installation must share the generated drop-in. In-flight requests can finish with the previous prefix. Old items occupy space until expiry or eviction.
 - Each independent installation sharing a pool should have a distinct WP_CACHE_KEY_SALT. One clear covers the whole installation, including network sites. This scope does not establish multisite compatibility.
 - On upgrade, verify the saved host, port and fallback choice, then select Reconnect. The dashboard blocks clearing with a legacy Memcached drop-in. Other callers can still issue a pool-wide flush through the old drop-in until replacement. A nonzero delay returns false with the new drop-in.
 - If the server check fails, the dashboard distinguishes the installed Memcached drop-in from active disk storage. A failed connection attempt can install disk fallback. Retry Memcached switches back after recovery.

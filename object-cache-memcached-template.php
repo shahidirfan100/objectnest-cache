@@ -639,7 +639,8 @@ if ( class_exists( 'Memcached' ) ) {
             }
 
             // One marker per installation, including all blogs and global groups.
-            $identity = WP_CACHE_KEY_SALT . "\0" . ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . "\0" . $table_prefix;
+            $connection = defined( 'OBJECTNEST_CONNECTION_ID' ) ? OBJECTNEST_CONNECTION_ID : '';
+            $identity = $connection . "\0" . WP_CACHE_KEY_SALT . "\0" . ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . "\0" . $table_prefix;
             $this->generation_key = 'objectnest:g:' . hash( 'sha256', $identity );
             $this->generation     = $this->load_generation();
 

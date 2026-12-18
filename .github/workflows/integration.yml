@@ -141,7 +141,7 @@ jobs:
           unzip -oq "$RUNNER_TEMP/objectnest-cache.zip" -d "$WP_PATH/wp-content/plugins"
           wpcli eval 'if ( "1.0.4" === OBJECTNEST_VERSION || \ObjectNest\Cache\Dropin::flush_cache()["success"] || "old" !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Legacy flush guard failed");'
           wpcli eval-file tests/wp-install-backend.php
-          wpcli eval 'if ( "none" !== \ObjectNest\Cache\Config::get()["fallback"] || false !== wp_cache_get("legacy","upgrade") || ! \ObjectNest\Cache\Dropin::flush_cache()["success"] ) WP_CLI::error("Reconnect failed");'
+          wpcli eval 'if ( "none" !== \ObjectNest\Cache\Config::get()["fallback"] ) WP_CLI::error("Settings lost"); if ( false !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Stale legacy value"); if ( ! \ObjectNest\Cache\Dropin::flush_cache()["success"] ) WP_CLI::error("Clear failed");'
           wpcli eval-file tests/wp-disconnect.php
       - name: Check offline status, disk fallback and recovery
         if: matrix.php == '8.4'

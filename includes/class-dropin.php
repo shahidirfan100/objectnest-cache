@@ -251,10 +251,12 @@ class Dropin {
 
 		$endpoint = $host . ':' . absint( $port );
 		$salt     = md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ( defined( 'DB_USER' ) ? DB_USER : '' ) . WP_CONTENT_DIR );
+		// A previous connection can still contain stale options after an upgrade or fallback.
 		$content  = self::header( 'memcached' );
 		$content .= $template;
 		$content .= "\nif ( ! defined( 'OBJECTNEST_PREDEFINED_SERVER' ) ) { define( 'OBJECTNEST_PREDEFINED_SERVER', " . self::string_literal( $endpoint ) . " ); }\n";
 		$content .= "if ( ! defined( 'WP_CACHE_KEY_SALT' ) ) { define( 'WP_CACHE_KEY_SALT', " . self::string_literal( $salt ) . " ); }\n";
+		$content .= "define( 'OBJECTNEST_CONNECTION_ID', " . self::string_literal( bin2hex( random_bytes( 16 ) ) ) . " );\n";
 
 		return $content;
 	}
