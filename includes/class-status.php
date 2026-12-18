@@ -77,6 +77,10 @@ class Status {
 			return array( 'key' => 'missing_extension', 'label' => __( 'PHP extension needed', 'objectnest-cache' ), 'tone' => 'danger' );
 		}
 
+		if ( $dropin['ours'] && 'memcached' === $dropin['backend'] ) {
+			return array( 'key' => 'offline', 'label' => __( 'Memcached check failed', 'objectnest-cache' ), 'tone' => 'danger' );
+		}
+
 		if ( ! empty( $probe['success'] ) ) {
 			return array( 'key' => 'ready', 'label' => __( 'Memcached is ready to connect', 'objectnest-cache' ), 'tone' => 'info' );
 		}

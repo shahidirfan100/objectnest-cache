@@ -79,6 +79,10 @@ jobs:
       - name: Prepare browser accounts and debug logging
         if: matrix.php == '8.4'
         run: |
+          for key in WP_HOME WP_SITEURL; do
+            php "$WP_CLI_PHAR" --path="$WP_PATH" config set "$key" http://127.0.0.1:8090
+          done
+          php "$WP_CLI_PHAR" --path="$WP_PATH" config set DISABLE_WP_CRON true --raw
           for role in editor author contributor subscriber; do
             php "$WP_CLI_PHAR" --path="$WP_PATH" user create "$role" "$role@example.test" --role="$role" --user_pass=objectnest-ci-password
           done
@@ -117,6 +121,17 @@ jobs:
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-ttl-check.php
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
 
+      - name: Check offline status, disk fallback and recovery
+        if: matrix.php == '8.4'
+        env:
+          OBJECTNEST_TEST_BACKEND: memcached
+        run: |
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+          sed -i 's/127.0.0.1:11211/127.0.0.1:1/g' "$WP_PATH/wp-content/object-cache.php"
+          for phase in offline fallback connected; do
+            OBJECTNEST_PHASE="$phase" php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-recovery.php
+          done
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
       - name: Exercise dashboard as all five standard WordPress roles
         if: matrix.php == '8.4'
         run: |
@@ -142,4 +157,12 @@ jobs:
         with:
           name: objectnest-dashboard
           path: screens/*.png
+          retention-days: 14
+
+      - name: Save tested installation ZIP
+        if: matrix.php == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: objectnest-candidate
+          path: ${{ runner.temp }}/objectnest-cache.zip
           retention-days: 14

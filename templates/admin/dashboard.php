@@ -65,7 +65,7 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 				<?php endif; ?>
 
 				<?php if ( $objectnest_dropin['ours'] ) : ?>
-					<?php if ( ! $objectnest_can_flush || 'disk' === $objectnest_dropin['backend'] ) : ?>
+					<?php if ( ! $objectnest_can_flush || 'disk' === $objectnest_dropin['backend'] || 'offline' === $objectnest_state['key'] ) : ?>
 						<form method="post" action="<?php echo esc_url( $objectnest_action_url ); ?>">
 							<input type="hidden" name="action" value="objectnest_connect" />
 							<?php wp_nonce_field( 'objectnest_connect' ); ?>
@@ -148,8 +148,10 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 				<h2 id="objectnest-next-heading"><?php esc_html_e( 'What should I do next?', 'objectnest-cache' ); ?></h2>
 				<?php if ( 'connected' === $objectnest_state['key'] ) : ?>
 					<p><?php esc_html_e( 'Memcached is responding. Watch memory use and evictions over time; a rising eviction count usually means the server needs more capacity or a tighter cache footprint.', 'objectnest-cache' ); ?></p>
+				<?php elseif ( 'offline' === $objectnest_state['key'] ) : ?>
+					<p><?php esc_html_e( 'The Memcached drop-in is installed. Disk fallback is inactive. Check the server and saved endpoint, then retry. If the connection fails and disk fallback is enabled, retrying switches this installation to disk.', 'objectnest-cache' ); ?></p>
 				<?php elseif ( 'fallback' === $objectnest_state['key'] ) : ?>
-					<p><?php esc_html_e( 'The disk fallback is keeping WordPress running, but it is not equivalent to a memory-backed cache. Install the PHP memcached extension or verify the server endpoint, then test again.', 'objectnest-cache' ); ?></p>
+					<p><?php esc_html_e( 'WordPress is using disk storage. Check the PHP memcached extension and saved endpoint, then select Retry Memcached to switch back.', 'objectnest-cache' ); ?></p>
 				<?php elseif ( 'conflict' === $objectnest_state['key'] ) : ?>
 					<p><?php esc_html_e( 'Another persistent object-cache backend owns the drop-in. Deactivate or reconfigure that backend deliberately before connecting ObjectNest.', 'objectnest-cache' ); ?></p>
 				<?php elseif ( 'missing_extension' === $objectnest_state['key'] ) : ?>
@@ -216,7 +218,7 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 						<input type="number" id="objectnest-port" name="objectnest_settings[port]" value="<?php echo esc_attr( $objectnest_settings['port'] ); ?>" min="1" max="65535" inputmode="numeric" />
 					</div>
 					<div class="objectnest-field objectnest-field--wide">
-						<label for="objectnest-fallback"><?php esc_html_e( 'When Memcached is unavailable', 'objectnest-cache' ); ?></label>
+						<label for="objectnest-fallback"><?php esc_html_e( 'If Memcached fails during connection', 'objectnest-cache' ); ?></label>
 						<select id="objectnest-fallback" name="objectnest_settings[fallback]">
 							<option value="disk" <?php selected( $objectnest_settings['fallback'], 'disk' ); ?>><?php esc_html_e( 'Use the disk fallback', 'objectnest-cache' ); ?></option>
 							<option value="none" <?php selected( $objectnest_settings['fallback'], 'none' ); ?>><?php esc_html_e( 'Do not install a fallback', 'objectnest-cache' ); ?></option>

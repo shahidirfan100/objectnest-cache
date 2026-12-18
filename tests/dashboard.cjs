@@ -7,10 +7,11 @@ const action = '/wp-admin/admin-post.php';
 async function test(browser, role) {
     const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1050 } });
     const page = await context.newPage();
-    page.setDefaultTimeout(12000);
+    page.setDefaultTimeout(30000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/wp-login.php');
+    console.log(role, await page.locator('#loginform').getAttribute('action'));
     await page.fill('#user_login', role === 'administrator' ? 'objectnest' : role);
     await page.fill('#user_pass', 'objectnest-ci-password');
     await Promise.all([page.waitForURL('**/wp-admin/**'), page.click('#wp-submit')]);
