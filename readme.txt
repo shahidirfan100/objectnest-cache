@@ -4,11 +4,11 @@ Tags: memcached, object cache, performance, cache, site health
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Connect WordPress to Memcached, check cache statistics, and use disk caching when Memcached is unavailable.
+Connect WordPress to Memcached, clear one installation’s object cache on a shared server, and see when disk fallback is active.
 
 == Description ==
 
@@ -63,9 +63,28 @@ If Memcached is unavailable, choose the optional disk fallback. Disk fallback is
 
 ObjectNest never overwrites an object-cache.php file it does not own. Memcached should listen on a private interface or protected network; do not expose it to the public internet. Cache keys are salted per WordPress installation when the generated drop-in is created.
 
-The Flush action affects the connected cache backend's pool. Use it only when you understand whether that server is shared with other applications.
+== Frequently Asked Questions ==
+
+= How do I upgrade an existing Memcached connection? =
+
+Review the saved endpoint and fallback choice, then select Reconnect. Until you do, the old drop-in can still clear the whole server through WP-CLI or another plugin. ObjectNest disables its own Clear button until WordPress loads the updated drop-in. Expect a cold cache after switching. Clear any old cache before reusing an earlier drop-in on a dedicated server.
+
+= What does Clear object cache affect? =
+
+With the 1.1.0 Memcached drop-in, the button and wp_cache_flush() change the key prefix for this installation, including every site in the same multisite network. Other installations need distinct cache identities. Set a unique WP_CACHE_KEY_SALT in wp-config.php for each independent installation sharing a pool, particularly for cloned sites with matching database names, paths and table prefixes.
+
+Requests already in progress can finish with the previous prefix. Old entries use memory until expiration or eviction. Server statistics include other applications. Delayed flush requests return false. On disk, clearing removes ObjectNest cache files from this installation’s cache directory.
+
+= How do I know which cache backend WordPress is using? =
+
+Check the active drop-in on the ObjectNest dashboard. Test connection checks whether Memcached is reachable. It does not switch backends. Disk fallback is selected at connection time. Choose Retry Memcached to return to memory caching when the server recovers.
 
 == Changelog ==
+
+= 1.1.0 =
+* Limit Memcached clearing to one WordPress installation. Reconnect after updating to replace the older drop-in.
+* Show the scope of each clear operation and block the dashboard action on older Memcached drop-ins.
+* Check the generated header before replacing or removing a drop-in.
 
 = 1.0.4 =
 * Updated the declared WordPress compatibility to 7.2 after integration tests.

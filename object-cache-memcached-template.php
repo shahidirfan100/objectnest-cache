@@ -172,11 +172,9 @@ if ( class_exists( 'Memcached' ) ) {
 	}
 
     /**
-     * Invalidate all items in the cache.
+     * Invalidate this installation immediately.
      *
-     * @link http://www.php.net/manual/en/memcached.flush.php
-     *
-     * @param int       $delay  Number of seconds to wait before invalidating the items.
+     * @param int       $delay  Only zero is supported.
      * @return bool             Returns TRUE on success or FALSE on failure.
      */
 	function wp_cache_flush( $delay = 0 ) {
@@ -550,6 +548,9 @@ if ( class_exists( 'Memcached' ) ) {
     }
 
 	class WP_Object_Cache {
+        private $generation_key;
+        private $generation;
+
 
         public $now = 0; //init
 
@@ -635,12 +636,14 @@ if ( class_exists( 'Memcached' ) ) {
 				}
 
 				$this->m->addServer( $node, $port, 1 );
+            }
 
-				// Started?
-				$this->m->add( 'wordpress_server_init_cache_time', gmdate( 'd/m/Y G:i:s' ) );
-			}
+            // One marker per installation, including all blogs and global groups.
+            $identity = WP_CACHE_KEY_SALT . "\0" . ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . "\0" . $table_prefix;
+            $this->generation_key = 'objectnest:g:' . hash( 'sha256', $identity );
+            $this->generation     = $this->load_generation();
 
-			// Assign global and blog prefixes for use with keys.
+            // Assign global and blog prefixes for use with keys.
 			if ( function_exists( 'is_multisite' ) ) {
 				$this->global_prefix = ( is_multisite() || defined( 'CUSTOM_USER_TABLE' ) && defined( 'CUSTOM_USER_META_TABLE' ) ) ? '' : $table_prefix;
 				$this->blog_prefix   = ( is_multisite() ? $blog_id : $table_prefix ) . ':';
@@ -1091,23 +1094,39 @@ if ( class_exists( 'Memcached' ) ) {
         }
 
         /**
-         * Invalidate all items in the cache.
-         *
-         * @link http://www.php.net/manual/en/memcached.flush.php
-         *
-         * @param   int     $delay      Number of seconds to wait before invalidating the items.
-         * @return  bool                Returns TRUE on success or FALSE on failure.
+         * A missing marker must never make previously invalidated entries visible.
+         * Concurrent initializers use add so only one generation wins.
          */
-        public function flush($delay = 0)
-        {
-            $result = $this->m->flush($delay);
-
-            // Only reset the runtime cache if memcached was properly flushed
-            if ($result && Memcached::RES_SUCCESS === $this->getResultCode()) {
-                $this->cache = array();
+        private function load_generation() {
+            $current = $this->m->get( $this->generation_key );
+            if ( is_string( $current ) && preg_match( '/^[a-f0-9]{32}$/D', $current ) ) {
+                return $current;
             }
 
-            return $result;
+            $fresh = bin2hex( random_bytes( 16 ) );
+            if ( Memcached::RES_NOTFOUND === $this->m->getResultCode() && ! $this->m->add( $this->generation_key, $fresh ) ) {
+                $winner = $this->m->get( $this->generation_key );
+                if ( is_string( $winner ) && preg_match( '/^[a-f0-9]{32}$/D', $winner ) ) {
+                    return $winner;
+                }
+            }
+
+            // On transport failure use an unshared prefix for this request.
+            return $fresh;
+        }
+
+        /** Invalidate this installation without sending flush_all to the pool. */
+        public function flush_installation() {
+            $fresh = bin2hex( random_bytes( 16 ) );
+            if ( ! $this->m->set( $this->generation_key, $fresh ) ) {
+                return false;
+            }
+            $this->generation = $fresh;
+            return $this->flush_runtime();
+        }
+
+        public function flush( $delay = 0 ) {
+            return 0 === (int) $delay && $this->flush_installation();
         }
 
         /**
@@ -1775,7 +1794,7 @@ if ( class_exists( 'Memcached' ) ) {
                 $prefix = $this->blog_prefix;
             }
 
-            return preg_replace('/\s+/', '', WP_CACHE_KEY_SALT . "$prefix$group:$key");
+            return preg_replace('/\s+/', '', $this->generation . "$prefix$group:$key");
         }
 
         /**

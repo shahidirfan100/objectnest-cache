@@ -42,7 +42,7 @@ class Dropin {
 		}
 
 		$content       = file_get_contents( $path );
-		$data['ours']  = false !== $content && false !== strpos( $content, self::SIGNATURE );
+		$data['ours']  = false !== $content && ( 0 === strpos( $content, self::header( 'disk' ) ) || 0 === strpos( $content, self::header( 'memcached' ) ) );
 		$data['foreign'] = ! $data['ours'];
 
 		if ( false === $content ) {
@@ -154,6 +154,24 @@ class Dropin {
 	}
 
 	/**
+	 * Verify the loaded backend too. Older Memcached drop-ins flush the entire pool.
+	 *
+	 * @param array $inspection Current drop-in inspection.
+	 * @return bool
+	 */
+	public static function can_flush( $inspection ) {
+		global $wp_object_cache;
+
+		if ( ! $inspection['ours'] || ! defined( 'OBJECTNEST_CACHE_BACKEND' ) || OBJECTNEST_CACHE_BACKEND !== $inspection['backend'] || ! ( $wp_object_cache instanceof \WP_Object_Cache ) ) {
+			return false;
+		}
+
+		return 'disk' === $inspection['backend']
+			? class_exists( 'ObjectNest_Cache_Disk', false ) && method_exists( $wp_object_cache, 'flush' )
+			: 'memcached' === $inspection['backend'] && method_exists( $wp_object_cache, 'flush_installation' );
+	}
+
+	/**
 	 * Flush the active backend with an explicit admin action.
 	*
 	 * @return array
@@ -167,28 +185,24 @@ class Dropin {
 
 		global $wp_object_cache;
 
+		if ( ! self::can_flush( $inspection ) ) {
+			return self::failure( 'flush_unavailable', __( 'Reconnect ObjectNest before clearing this installation’s cache.', 'objectnest-cache' ) );
+		}
+
 		try {
-			if ( is_object( $wp_object_cache ) && method_exists( $wp_object_cache, 'flush' ) ) {
-				$result = $wp_object_cache->flush();
-			} elseif ( 'memcached' === $inspection['backend'] && class_exists( 'Memcached' ) ) {
-				$client = new \Memcached();
-				$client->addServer( $inspection['host'], $inspection['port'] );
-				$result = $client->flush( 0 );
-			} else {
-				return self::failure( 'flush_unavailable', __( 'The active cache backend does not expose a flush operation.', 'objectnest-cache' ) );
-			}
+			$result = 'memcached' === $inspection['backend'] ? $wp_object_cache->flush_installation() : $wp_object_cache->flush();
 		} catch ( \Throwable $exception ) {
 			return self::failure( 'flush_failed', __( 'The cache could not be flushed.', 'objectnest-cache' ) );
 		}
 
 		if ( ! $result ) {
-			return self::failure( 'flush_failed', __( 'The cache server rejected the flush request.', 'objectnest-cache' ) );
+			return self::failure( 'flush_failed', __( 'The cache could not be cleared. Check the active backend and retry.', 'objectnest-cache' ) );
 		}
 
 		return array(
 			'success' => true,
 			'code'    => 'flushed',
-			'message' => __( 'The active cache pool was flushed.', 'objectnest-cache' ),
+			'message' => __( 'Cleared the object cache for this WordPress installation.', 'objectnest-cache' ),
 		);
 	}
 

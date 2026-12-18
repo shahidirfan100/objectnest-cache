@@ -30,6 +30,28 @@ objectnest_ci_assert( wp_cache_supports( 'flush_runtime' ), 'The flush_runtime c
 objectnest_ci_assert( ! wp_cache_supports( 'flush_group' ), 'Unsupported group flushing must not be advertised.' );
 objectnest_ci_assert( false === wp_cache_flush_group( $group ), 'Unsupported group flushing must fail safely.' );
 
+// Use two installations with the same server and salt but distinct table prefixes.
+if ( 'memcached' === $expected_backend ) {
+	global $table_prefix;
+	$original_prefix = $table_prefix;
+	$table_prefix    = 'peer_';
+	$peer            = new WP_Object_Cache( OBJECTNEST_PREDEFINED_SERVER );
+	$table_prefix    = $original_prefix;
+	objectnest_ci_assert( $peer->set( 'shared-key', 'peer', $group ), 'Peer write failed.' );
+	objectnest_ci_assert( wp_cache_set( 'shared-key', 'primary', $group ), 'Primary write failed.' );
+	$result = \ObjectNest\Cache\Dropin::flush_cache();
+	objectnest_ci_assert( $result['success'], 'Admin flush failed.' );
+	$fresh = new WP_Object_Cache( OBJECTNEST_PREDEFINED_SERVER );
+	objectnest_ci_assert( false === $fresh->get( 'shared-key', $group ), 'Primary entry survived.' );
+	objectnest_ci_assert( wp_cache_flush(), 'Core flush failed.' );
+	$table_prefix = 'peer_';
+	$reader       = new WP_Object_Cache( OBJECTNEST_PREDEFINED_SERVER );
+	$table_prefix = $original_prefix;
+	objectnest_ci_assert( 'peer' === $reader->get( 'shared-key', $group ), 'Shared-pool neighbor was cleared.' );
+	$reader->delete( 'shared-key', $group );
+	WP_CLI::success( 'Shared Memcached pool isolation verified.' );
+}
+
 $batch = array(
 	$prefix . '-one'   => 'first',
 	$prefix . '-false' => false,

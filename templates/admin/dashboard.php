@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $objectnest_state       = $objectnest_status['state'];
 $objectnest_dropin      = $objectnest_status['dropin'];
+$objectnest_can_flush   = \ObjectNest\Cache\Dropin::can_flush( $objectnest_dropin );
 $objectnest_settings    = $objectnest_status['settings'];
 $objectnest_stats       = $objectnest_status['stats'];
 $objectnest_health      = $objectnest_status['health'];
@@ -44,7 +45,15 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 		<section class="objectnest-action-bar" aria-labelledby="objectnest-actions-heading">
 			<div>
 				<h2 id="objectnest-actions-heading"><?php esc_html_e( 'Cache controls', 'objectnest-cache' ); ?></h2>
-				<p><?php esc_html_e( 'Changes apply to the WordPress object-cache drop-in, not page or browser caching.', 'objectnest-cache' ); ?></p>
+				<?php if ( $objectnest_dropin['ours'] && ! $objectnest_can_flush ) : ?>
+					<p><?php esc_html_e( 'Reconnect using your saved settings to enable safe clearing. Older Memcached drop-ins can still flush the whole server from other plugins or WP-CLI.', 'objectnest-cache' ); ?></p>
+				<?php elseif ( $objectnest_can_flush && 'memcached' === $objectnest_dropin['backend'] ) : ?>
+					<p><?php esc_html_e( 'Clear cached objects for this WordPress installation, including all network sites. Memcached statistics cover the entire server.', 'objectnest-cache' ); ?></p>
+				<?php elseif ( $objectnest_can_flush ) : ?>
+					<p><?php esc_html_e( 'Clear only the ObjectNest disk cache for this installation.', 'objectnest-cache' ); ?></p>
+				<?php else : ?>
+					<p><?php esc_html_e( 'These controls affect the WordPress object cache only.', 'objectnest-cache' ); ?></p>
+				<?php endif; ?>
 			</div>
 			<div class="objectnest-actions">
 				<?php if ( ! $objectnest_dropin['foreign'] ) : ?>
@@ -56,18 +65,20 @@ $objectnest_action_url  = admin_url( 'admin-post.php' );
 				<?php endif; ?>
 
 				<?php if ( $objectnest_dropin['ours'] ) : ?>
-					<?php if ( 'disk' === $objectnest_dropin['backend'] ) : ?>
+					<?php if ( ! $objectnest_can_flush || 'disk' === $objectnest_dropin['backend'] ) : ?>
 						<form method="post" action="<?php echo esc_url( $objectnest_action_url ); ?>">
 							<input type="hidden" name="action" value="objectnest_connect" />
 							<?php wp_nonce_field( 'objectnest_connect' ); ?>
-							<button type="submit" class="button button-primary objectnest-button objectnest-button--primary"><?php esc_html_e( 'Retry Memcached', 'objectnest-cache' ); ?></button>
+							<button type="submit" class="button button-primary objectnest-button objectnest-button--primary"><?php echo $objectnest_can_flush ? esc_html__( 'Retry Memcached', 'objectnest-cache' ) : esc_html__( 'Reconnect', 'objectnest-cache' ); ?></button>
 						</form>
 					<?php endif; ?>
-					<form method="post" action="<?php echo esc_url( $objectnest_action_url ); ?>">
-						<input type="hidden" name="action" value="objectnest_flush" />
-						<?php wp_nonce_field( 'objectnest_flush' ); ?>
-						<button type="submit" class="button objectnest-button objectnest-button--secondary" data-objectnest-confirm="<?php esc_attr_e( 'Flush the connected cache pool? This can affect other applications sharing the same Memcached server.', 'objectnest-cache' ); ?>"><?php esc_html_e( 'Flush cache', 'objectnest-cache' ); ?></button>
-					</form>
+					<?php if ( $objectnest_can_flush ) : ?>
+						<form method="post" action="<?php echo esc_url( $objectnest_action_url ); ?>">
+							<input type="hidden" name="action" value="objectnest_flush" />
+							<?php wp_nonce_field( 'objectnest_flush' ); ?>
+							<button type="submit" class="button objectnest-button objectnest-button--secondary" data-objectnest-confirm="<?php esc_attr_e( 'Clear the object cache for this entire WordPress installation?', 'objectnest-cache' ); ?>"><?php esc_html_e( 'Clear object cache', 'objectnest-cache' ); ?></button>
+						</form>
+					<?php endif; ?>
 					<form method="post" action="<?php echo esc_url( $objectnest_action_url ); ?>">
 						<input type="hidden" name="action" value="objectnest_disconnect" />
 						<?php wp_nonce_field( 'objectnest_disconnect' ); ?>
