@@ -4,11 +4,11 @@ Tags: memcached, object cache, performance, cache, site health
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Connect WordPress to Memcached, check cache statistics, and use disk caching when Memcached is unavailable.
+Connect WordPress to Memcached, clear one installation’s object cache on a shared server, and see when disk fallback is active.
 
 == Description ==
 
@@ -55,7 +55,7 @@ If Memcached is unavailable, choose the optional disk fallback. Disk fallback is
 == Screenshots ==
 
 1. Review the cache state, connection controls, summary metrics, and health checks from the ObjectNest dashboard.
-2. Inspect the Memcached statistics area and choose automatic discovery from the connection settings panel.
+2. Review connection health and Memcached statistics with automatic discovery selected.
 3. Configure a custom Memcached host and port while keeping the fallback choice visible.
 4. Monitor live Memcached health metrics from the WordPress Dashboard widget.
 
@@ -63,9 +63,35 @@ If Memcached is unavailable, choose the optional disk fallback. Disk fallback is
 
 ObjectNest never overwrites an object-cache.php file it does not own. Memcached should listen on a private interface or protected network; do not expose it to the public internet. Cache keys are salted per WordPress installation when the generated drop-in is created.
 
-The Flush action affects the connected cache backend's pool. Use it only when you understand whether that server is shared with other applications.
+== Frequently Asked Questions ==
+
+= How do I upgrade an existing Memcached connection? =
+
+Open the WordPress Dashboard or ObjectNest as an administrator. ObjectNest replaces an unmodified 1.0.4 Memcached drop-in using the active endpoint and reloads the page once. The new cache starts empty. Current 1.1.0 connections and disk storage stay in place. No WP Rocket purge is required.
+
+If the file differs from the original or cannot be replaced, review the warning and your saved settings before choosing Reconnect. Until the legacy file is replaced, other callers can still clear the whole pool. For installations with multiple web servers, distribute the same generated object-cache.php to all nodes.
+
+= What does Clear object cache affect? =
+
+With the 1.1.0 Memcached drop-in, the button and wp_cache_flush() change the key prefix for this installation, including every site in the same multisite network. Other installations need distinct cache identities. Set a unique WP_CACHE_KEY_SALT in wp-config.php for each independent installation sharing a pool, particularly for cloned sites with matching database names, paths and table prefixes.
+
+Requests already in progress can finish with the previous prefix. Old entries use memory until expiration or eviction. Server statistics include other applications. Delayed flush requests return false. On disk, clearing removes ObjectNest cache files from this installation’s cache directory.
+
+= How do I know which cache backend WordPress is using? =
+
+Check the active drop-in on the ObjectNest dashboard. Test connection checks whether Memcached is reachable. It does not switch backends. Disk fallback is selected at connection time. Choose Retry Memcached to return to memory caching when the server recovers.
 
 == Changelog ==
+
+= 1.1.1 =
+* Upgrade the original 1.0.4 Memcached drop-in on the first administrator dashboard visit. Preserve its endpoint and show a recovery notice on failure.
+* Request PHP OPcache invalidation for the changed drop-in only.
+
+= 1.1.0 =
+* Show server metrics only when available, distinguish warnings from successful checks and improve small-screen controls.
+* Limit Memcached clearing to one WordPress installation. Reconnect after updating to replace the older drop-in.
+* Show the scope of each clear operation and block the dashboard action on older Memcached drop-ins.
+* Check the generated header before replacing or removing a drop-in.
 
 = 1.0.4 =
 * Updated the declared WordPress compatibility to 7.2 after integration tests.

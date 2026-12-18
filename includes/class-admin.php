@@ -23,6 +23,9 @@ class Admin {
 	 * @return void
 	 */
 	public function run() {
+
+		add_action( 'load-index.php', array( $this, 'upgrade_cache' ) );
+		add_action( 'load-toplevel_page_objectnest-cache', array( $this, 'upgrade_cache' ) );
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
 		add_action( 'wp_dashboard_setup', array( $this, 'register_dashboard_widget' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
@@ -32,6 +35,52 @@ class Admin {
 		add_action( 'admin_post_objectnest_disconnect', array( $this, 'disconnect' ) );
 		add_action( 'admin_post_objectnest_flush', array( $this, 'flush_cache' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( OBJECTNEST_PLUGIN_FILE ), array( $this, 'plugin_links' ) );
+	}
+
+	/** Show the confirmation only once the new backend is actually running. */
+	public function upgrade_notice() {
+		if ( ! isset( $_GET['objectnest_updated'] ) || ! is_string( $_GET['objectnest_updated'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['objectnest_updated'] ) ), 'objectnest_updated' ) || ! current_user_can( 'manage_options' ) || ! defined( 'OBJECTNEST_CONNECTION_ID' ) || ! Dropin::can_flush( Dropin::inspect() ) ) {
+			return;
+		}
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'ObjectNest updated the Memcached drop-in. Your connection settings are unchanged.', 'objectnest-cache' ) . '</p></div>';
+	}
+
+	/** Update only on an administrator's dashboard visit, never during an action. */
+	public function upgrade_cache() {
+		if ( isset( $_GET['objectnest_updated'] ) ) {
+			add_action( 'admin_notices', array( $this, 'upgrade_notice' ) );
+			add_filter(
+				'removable_query_args',
+				static function ( $args ) {
+					$args[] = 'objectnest_updated';
+					return $args;
+				}
+			);
+		}
+		if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! current_user_can( 'manage_options' ) || ( is_multisite() && ! current_user_can( 'manage_network_options' ) ) ||
+			! defined( 'OBJECTNEST_CACHE_BACKEND' ) || 'memcached' !== OBJECTNEST_CACHE_BACKEND ||
+			defined( 'OBJECTNEST_CONNECTION_ID' ) || ! method_exists( Dropin::class, 'upgrade_legacy' ) ) {
+			return;
+		}
+
+		$screen = get_current_screen();
+		$url    = 'dashboard' === $screen->id ? admin_url( 'index.php' ) : admin_url( 'admin.php?page=' . self::SLUG );
+		$result = Dropin::upgrade_legacy();
+		if ( null === $result ) {
+			return;
+		}
+
+		if ( $result['success'] ) {
+			wp_safe_redirect( add_query_arg( 'objectnest_updated', wp_create_nonce( 'objectnest_updated' ), $url ) );
+			exit;
+		}
+
+		add_action(
+			'admin_notices',
+			static function () use ( $result ) {
+				echo '<div class="notice notice-warning"><p><strong>ObjectNest Cache</strong> ' . esc_html( $result['message'] ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Review settings and reconnect', 'objectnest-cache' ) . '</a></p></div>';
+			}
+		);
 	}
 
 	/**

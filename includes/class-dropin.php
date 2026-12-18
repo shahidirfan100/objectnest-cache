@@ -42,7 +42,7 @@ class Dropin {
 		}
 
 		$content       = file_get_contents( $path );
-		$data['ours']  = false !== $content && false !== strpos( $content, self::SIGNATURE );
+		$data['ours']  = false !== $content && ( 0 === strpos( $content, self::header( 'disk' ) ) || 0 === strpos( $content, self::header( 'memcached' ) ) );
 		$data['foreign'] = ! $data['ours'];
 
 		if ( false === $content ) {
@@ -64,6 +64,41 @@ class Dropin {
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Upgrade the unmodified 1.0.4 template without discovering a different server.
+	 * The old client remains loaded until the next request.
+	 *
+	 * @return array|null Null when no replacement is appropriate.
+	 */
+	public static function upgrade_legacy() {
+		$info = self::inspect();
+		if ( ! $info['ours'] || 'memcached' !== $info['backend'] || self::can_flush( $info ) ) {
+			return null;
+		}
+
+		$old = file_get_contents( $info['path'] );
+		if ( false === $old || false !== strpos( $old, "define( 'OBJECTNEST_CONNECTION_ID'," ) ) {
+			return null;
+		}
+
+		$header = self::header( 'memcached' );
+		$footer = self::memcached_footer( $info['endpoint'] );
+		$body   = substr( $old, strlen( $header ), -strlen( $footer ) );
+		if ( ! $info['host'] || ! $info['port'] || $info['port'] > 65535 ||
+			$info['endpoint'] !== $info['host'] . ':' . $info['port'] ||
+			substr( $old, -strlen( $footer ) ) !== $footer ||
+			'521c2ac560d258469326d0c930e71e41d73956e9a39e2cda7eba0f088b03a201' !== hash( 'sha256', str_replace( "\r\n", "\n", (string) $body ) ) ) {
+			return self::failure( 'custom_dropin', __( 'The installed drop-in differs from the original. Review your customizations before reconnecting.', 'objectnest-cache' ) );
+		}
+
+		$content = self::memcached_content( $info['host'], $info['port'] );
+		if ( '' === $content ) {
+			return self::failure( 'template_missing', __( 'The replacement template is incomplete. Reinstall ObjectNest and retry.', 'objectnest-cache' ) );
+		}
+
+		return self::install( $content, $old );
 	}
 
 	/**
@@ -140,6 +175,7 @@ class Dropin {
 			return self::failure( 'foreign_dropin', __( 'The active object-cache.php file belongs to another backend and was not removed.', 'objectnest-cache' ) );
 		}
 
+		wp_opcache_invalidate( $inspection['path'], true );
 		wp_delete_file( $inspection['path'] );
 
 		if ( file_exists( $inspection['path'] ) ) {
@@ -151,6 +187,24 @@ class Dropin {
 			'code'    => 'disconnected',
 			'message' => __( 'ObjectNest has been disconnected. Your saved settings were preserved.', 'objectnest-cache' ),
 		);
+	}
+
+	/**
+	 * Verify the loaded backend too. Older Memcached drop-ins flush the entire pool.
+	 *
+	 * @param array $inspection Current drop-in inspection.
+	 * @return bool
+	 */
+	public static function can_flush( $inspection ) {
+		global $wp_object_cache;
+
+		if ( ! $inspection['ours'] || ! defined( 'OBJECTNEST_CACHE_BACKEND' ) || OBJECTNEST_CACHE_BACKEND !== $inspection['backend'] || ! ( $wp_object_cache instanceof \WP_Object_Cache ) ) {
+			return false;
+		}
+
+		return 'disk' === $inspection['backend']
+			? class_exists( 'ObjectNest_Cache_Disk', false ) && method_exists( $wp_object_cache, 'flush' )
+			: 'memcached' === $inspection['backend'] && method_exists( $wp_object_cache, 'flush_installation' );
 	}
 
 	/**
@@ -167,28 +221,24 @@ class Dropin {
 
 		global $wp_object_cache;
 
+		if ( ! self::can_flush( $inspection ) ) {
+			return self::failure( 'flush_unavailable', __( 'Reconnect ObjectNest before clearing this installation’s cache.', 'objectnest-cache' ) );
+		}
+
 		try {
-			if ( is_object( $wp_object_cache ) && method_exists( $wp_object_cache, 'flush' ) ) {
-				$result = $wp_object_cache->flush();
-			} elseif ( 'memcached' === $inspection['backend'] && class_exists( 'Memcached' ) ) {
-				$client = new \Memcached();
-				$client->addServer( $inspection['host'], $inspection['port'] );
-				$result = $client->flush( 0 );
-			} else {
-				return self::failure( 'flush_unavailable', __( 'The active cache backend does not expose a flush operation.', 'objectnest-cache' ) );
-			}
+			$result = 'memcached' === $inspection['backend'] ? $wp_object_cache->flush_installation() : $wp_object_cache->flush();
 		} catch ( \Throwable $exception ) {
 			return self::failure( 'flush_failed', __( 'The cache could not be flushed.', 'objectnest-cache' ) );
 		}
 
 		if ( ! $result ) {
-			return self::failure( 'flush_failed', __( 'The cache server rejected the flush request.', 'objectnest-cache' ) );
+			return self::failure( 'flush_failed', __( 'The cache could not be cleared. Check the active backend and retry.', 'objectnest-cache' ) );
 		}
 
 		return array(
 			'success' => true,
 			'code'    => 'flushed',
-			'message' => __( 'The active cache pool was flushed.', 'objectnest-cache' ),
+			'message' => __( 'Cleared the object cache for this WordPress installation.', 'objectnest-cache' ),
 		);
 	}
 
@@ -231,15 +281,29 @@ class Dropin {
 	private static function memcached_content( $host, $port ) {
 		$template = self::template( 'object-cache-memcached-template.php' );
 
-		if ( '' === $template ) {
+		if ( 'bc52d130e3772f86fa2c95b5d8c4c87ab9fc1fb95a3690bd1f9564807c9d051c' !== hash( 'sha256', str_replace( "\r\n", "\n", $template ) ) ) {
 			return '';
 		}
 
 		$endpoint = $host . ':' . absint( $port );
-		$salt     = md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ( defined( 'DB_USER' ) ? DB_USER : '' ) . WP_CONTENT_DIR );
+		// A previous connection can still contain stale options after an upgrade or fallback.
 		$content  = self::header( 'memcached' );
 		$content .= $template;
-		$content .= "\nif ( ! defined( 'OBJECTNEST_PREDEFINED_SERVER' ) ) { define( 'OBJECTNEST_PREDEFINED_SERVER', " . self::string_literal( $endpoint ) . " ); }\n";
+		$content .= self::memcached_footer( $endpoint );
+		$content .= "define( 'OBJECTNEST_CONNECTION_ID', " . self::string_literal( bin2hex( random_bytes( 16 ) ) ) . " );\n";
+
+		return $content;
+	}
+
+	/**
+	 * Build the endpoint and salt declarations shared by both template versions.
+	 *
+	 * @param string $endpoint Memcached endpoint.
+	 * @return string
+	 */
+	private static function memcached_footer( $endpoint ) {
+		$salt     = md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ( defined( 'DB_USER' ) ? DB_USER : '' ) . WP_CONTENT_DIR );
+		$content  = "\nif ( ! defined( 'OBJECTNEST_PREDEFINED_SERVER' ) ) { define( 'OBJECTNEST_PREDEFINED_SERVER', " . self::string_literal( $endpoint ) . " ); }\n";
 		$content .= "if ( ! defined( 'WP_CACHE_KEY_SALT' ) ) { define( 'WP_CACHE_KEY_SALT', " . self::string_literal( $salt ) . " ); }\n";
 
 		return $content;
@@ -296,10 +360,11 @@ class Dropin {
 	/**
 	 * Write a drop-in without overwriting a foreign one.
 	*
-	 * @param string $content File contents.
+	 * @param string      $content File contents.
+	 * @param string|null $expected Original file for automatic replacement.
 	 * @return array
 	 */
-	private static function install( $content ) {
+	private static function install( $content, $expected = null ) {
 		$path = self::path();
 		$old  = self::inspect();
 
@@ -325,7 +390,8 @@ class Dropin {
 		// Replace the working drop-in only after the new file is complete.
 		clearstatcache( true, $path );
 
-		if ( self::inspect()['foreign'] ) {
+		$current = self::inspect();
+		if ( $current['foreign'] || ( null !== $expected && ( ! $current['ours'] || file_get_contents( $path ) !== $expected ) ) ) {
 			wp_delete_file( $temp );
 			return self::failure( 'foreign_dropin', __( 'Another object-cache.php drop-in is already active. ObjectNest did not overwrite it.', 'objectnest-cache' ) );
 		}
@@ -334,6 +400,8 @@ class Dropin {
 			wp_delete_file( $temp );
 			return self::failure( 'install_failed', __( 'The cache drop-in could not be moved into wp-content.', 'objectnest-cache' ) );
 		}
+
+		wp_opcache_invalidate( $path, true );
 
 		return array(
 			'success' => true,

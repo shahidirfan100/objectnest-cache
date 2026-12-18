@@ -69,6 +69,7 @@ if ( 'memcached' === $backend ) {
 		const OPT_RECV_TIMEOUT = 6;
 
 		public static $storage = array();
+		public static $reject_write = false;
 		public static $server_lists = array();
 		public static $options = array();
 		private $persistent_id;
@@ -118,6 +119,7 @@ if ( 'memcached' === $backend ) {
 		}
 
 		public function set( $key, $value, $expiration = 0 ) {
+			if ( self::$reject_write ) { return false; }
 			self::$storage[ $this->persistent_id ][ $key ] = array( 'value' => $value, 'expires' => $this->expiry_time( $expiration ) );
 			$this->result_code = self::RES_SUCCESS;
 			return true;
@@ -297,6 +299,32 @@ $found = null;
 	assert_true( is_file( $disk_path . '.htaccess' ), 'disk flush restores its access guard' );
 	wp_cache_set( 'after-flush', 'safe', 'contract' );
 	assert_true( is_file( $disk_path . 'index.php' ), 'writes after flush remain protected' );
+}
+
+if ( 'memcached' === $backend ) {
+	$peer = new Memcached( OBJECTNEST_PREDEFINED_SERVER );
+	$peer->set( 'unrelated', 'retained' );
+	wp_cache_set( 'before', 'value', 'contract' );
+	assert_false( wp_cache_flush( 10 ), 'delayed flush is refused' );
+	Memcached::$reject_write = true;
+	assert_false( wp_cache_flush(), 'failed marker update is reported' );
+	Memcached::$reject_write = false;
+	assert_same( 'value', wp_cache_get( 'before', 'contract' ), 'failed flush preserves local values' );
+	assert_true( wp_cache_flush(), 'installation flush' );
+	wp_cache_init();
+	assert_false( wp_cache_get( 'before', 'contract' ), 'fresh request sees invalidation' );
+	assert_same( 'retained', $peer->get( 'unrelated' ), 'pool neighbor survived' );
+	wp_cache_set( 'after', 'fresh', 'contract' );
+	wp_cache_init();
+	assert_same( 'fresh', wp_cache_get( 'after', 'contract' ), 'generation persists' );
+	foreach ( array_keys( Memcached::$storage[ OBJECTNEST_PREDEFINED_SERVER ] ) as $key ) {
+		if ( 0 === strpos( $key, 'objectnest:g:' ) ) {
+			$peer->delete( $key );
+		}
+	}
+	wp_cache_init();
+	assert_false( wp_cache_get( 'after', 'contract' ), 'marker eviction starts a fresh generation' );
+	assert_false( wp_cache_get( 'before', 'contract' ), 'marker eviction cannot resurrect data' );
 }
 
 assert_true( wp_cache_flush(), 'backend flush succeeds' );

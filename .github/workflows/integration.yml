@@ -24,6 +24,8 @@ jobs:
             php: '8.0'
           - wordpress: '7.2'
             php: '8.3'
+          - wordpress: 'latest'
+            php: '8.4'
     env:
       WP_PATH: ${{ github.workspace }}/.ci-wordpress
       WP_CLI_PHAR: ${{ github.workspace }}/.ci-wp-cli.phar
@@ -68,10 +70,28 @@ jobs:
           curl -fsSLo "$WP_CLI_PHAR" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
           php "$WP_CLI_PHAR" core download --path="$WP_PATH" --version="$WORDPRESS_VERSION" --skip-content
           php "$WP_CLI_PHAR" config create --path="$WP_PATH" --dbname=wordpress --dbuser=wordpress --dbpass=wordpress --dbhost=127.0.0.1 --skip-check
-          php "$WP_CLI_PHAR" core install --path="$WP_PATH" --url=http://objectnest.test --title="ObjectNest CI" --admin_user=objectnest --admin_password=objectnest-ci-password --admin_email=ci@example.test --skip-email
-          mkdir -p "$PLUGIN_PATH"
-          cp -R assets includes templates index.php LICENSE.md object-cache-disk-template.php object-cache-memcached-template.php objectnest-cache.php readme.txt uninstall.php "$PLUGIN_PATH/"
-          php "$WP_CLI_PHAR" --path="$WP_PATH" plugin activate objectnest-cache
+          php "$WP_CLI_PHAR" core install --path="$WP_PATH" --url=http://127.0.0.1:8090 --title="ObjectNest CI" --admin_user=objectnest --admin_password=objectnest-ci-password --admin_email=ci@example.test --skip-email
+          mkdir -p "$RUNNER_TEMP/package/objectnest-cache"
+          cp -R assets includes templates index.php LICENSE.md object-cache-disk-template.php object-cache-memcached-template.php objectnest-cache.php readme.txt uninstall.php "$RUNNER_TEMP/package/objectnest-cache/"
+          (cd "$RUNNER_TEMP/package" && zip -qr "$RUNNER_TEMP/objectnest-cache.zip" objectnest-cache)
+          if unzip -Z1 "$RUNNER_TEMP/objectnest-cache.zip" | grep -E '/(tests|[.]github|node_modules)/|[.](map|sh|bak)$'; then exit 1; fi
+          php "$WP_CLI_PHAR" --path="$WP_PATH" plugin install "$RUNNER_TEMP/objectnest-cache.zip" --activate
+      - name: Prepare browser accounts and debug logging
+        if: matrix.php == '8.4'
+        run: |
+          for key in WP_HOME WP_SITEURL; do
+            php "$WP_CLI_PHAR" --path="$WP_PATH" config set "$key" http://127.0.0.1:8090
+          done
+          php "$WP_CLI_PHAR" --path="$WP_PATH" config set DISABLE_WP_CRON true --raw
+          for role in editor author contributor subscriber; do
+            php "$WP_CLI_PHAR" --path="$WP_PATH" user create "$role" "$role@example.test" --role="$role" --user_pass=objectnest-ci-password
+          done
+          for key in WP_DEBUG WP_DEBUG_LOG; do
+            php "$WP_CLI_PHAR" --path="$WP_PATH" config set "$key" true --raw
+          done
+          php "$WP_CLI_PHAR" --path="$WP_PATH" config set WP_DEBUG_DISPLAY false --raw
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          mkdir screens
       - name: Install WordPress Plugin Check
         if: matrix.wordpress == '7.2'
         run: php "$WP_CLI_PHAR" --path="$WP_PATH" plugin install plugin-check --activate
@@ -100,3 +120,90 @@ jobs:
           sleep 6
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-cache-ttl-check.php
           php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
+
+      - name: Check out the previous plugin for the upgrade test
+        if: matrix.php == '8.4'
+        uses: actions/checkout@v4
+        with:
+          ref: 1f2d9961bd20ccda4bc33b8dbd8f625f456915f2
+          path: .ci-previous
+          persist-credentials: false
+      - name: Upgrade an installation with a live 1.0.4 drop-in
+        if: matrix.php == '8.4'
+        env:
+          OBJECTNEST_TEST_BACKEND: memcached
+        run: |
+          wpcli() { php "$WP_CLI_PHAR" --path="$WP_PATH" "$@"; }
+          cp -R .ci-previous/{assets,includes,templates,*.php,readme.txt} "$PLUGIN_PATH/"
+          wpcli option update objectnest_settings '{"mode":"custom","host":"127.0.0.1","port":11211,"fallback":"none"}' --format=json
+          wpcli eval-file tests/wp-install-backend.php
+          wpcli eval 'if ( "1.0.4" !== OBJECTNEST_VERSION || ! wp_cache_set("legacy","old","upgrade") ) WP_CLI::error("Invalid baseline");'
+          unzip -oq "$RUNNER_TEMP/objectnest-cache.zip" -d "$WP_PATH/wp-content/plugins"
+          wpcli eval 'if ( "1.0.4" === OBJECTNEST_VERSION || \ObjectNest\Cache\Dropin::flush_cache()["success"] || "old" !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Legacy flush guard failed");'
+          dropin="$WP_PATH/wp-content/object-cache.php"
+          sha256sum "$dropin" > "$RUNNER_TEMP/legacy.sha256"
+          mv "$PLUGIN_PATH/object-cache-memcached-template.php" "$RUNNER_TEMP/template.php"
+          wpcli eval 'if ( "template_missing" !== \ObjectNest\Cache\Dropin::upgrade_legacy()["code"] ) WP_CLI::error("Missing template protection failed");'
+          sha256sum -c "$RUNNER_TEMP/legacy.sha256"
+          mv "$RUNNER_TEMP/template.php" "$PLUGIN_PATH/object-cache-memcached-template.php"
+          php -d opcache.enable_cli=1 -d opcache.revalidate_freq=60 -d opcache.file_update_protection=0 -S 127.0.0.1:8090 -t "$WP_PATH" >> "$RUNNER_TEMP/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" OBJECTNEST_UPGRADE=1 node tests/dashboard.cjs
+          kill "$server"
+          wait "$server" || true
+          trap - EXIT
+          sha256sum "$dropin" > "$RUNNER_TEMP/current.sha256"
+          wpcli eval 'if ( null !== \ObjectNest\Cache\Dropin::upgrade_legacy() ) WP_CLI::error("Current drop-in replaced");'
+          sha256sum -c "$RUNNER_TEMP/current.sha256"
+          wpcli eval 'if ( "none" !== \ObjectNest\Cache\Config::get()["fallback"] ) WP_CLI::error("Settings lost"); if ( false !== wp_cache_get("legacy","upgrade") ) WP_CLI::error("Stale legacy value"); if ( ! \ObjectNest\Cache\Dropin::flush_cache()["success"] ) WP_CLI::error("Clear failed");'
+          wpcli eval-file tests/wp-disconnect.php
+      - name: Check offline status, disk fallback and recovery
+        if: matrix.php == '8.4'
+        env:
+          OBJECTNEST_TEST_BACKEND: memcached
+        run: |
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+          sed -i 's/127.0.0.1:11211/127.0.0.1:1/g' "$WP_PATH/wp-content/object-cache.php"
+          for phase in offline fallback connected; do
+            OBJECTNEST_PHASE="$phase" php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-recovery.php
+          done
+          php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
+      - name: Exercise dashboard as all five standard WordPress roles
+        if: matrix.php == '8.4'
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          for backend in memcached disk; do
+            export OBJECTNEST_TEST_BACKEND="$backend"
+            php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-install-backend.php
+            # Boot each browser fixture with its own PHP process and the installed drop-in.
+            php -S 127.0.0.1:8090 -t "$WP_PATH" >> "$RUNNER_TEMP/http.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" || true' EXIT
+            node tests/dashboard.cjs
+            kill "$server"
+            wait "$server" || true
+            trap - EXIT
+            php "$WP_CLI_PHAR" --path="$WP_PATH" eval-file tests/wp-disconnect.php
+          done
+      - name: Check debug logs for plugin errors
+        if: always() && matrix.php == '8.4'
+        run: |
+          for log in "$WP_PATH/wp-content/debug.log" "$RUNNER_TEMP/http.log"; do
+            if test -f "$log" && grep -Ei '(warning|fatal|deprecated|notice|parse error).*(plugins/objectnest-cache/|wp-content/object-cache.php)' "$log"; then exit 1; fi
+          done
+      - name: Save dashboard screenshots
+        if: always() && matrix.php == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: objectnest-dashboard
+          path: screens/*.png
+          retention-days: 14
+
+      - name: Save tested installation ZIP
+        if: matrix.php == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: objectnest-candidate
+          path: ${{ runner.temp }}/objectnest-cache.zip
+          retention-days: 14
