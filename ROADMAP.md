@@ -21,6 +21,8 @@
 - Chrome signed in directly to the plugin page with administrator, editor, author, contributor and subscriber accounts on both backends. The administrator could cancel and confirm clearing. The other roles received HTTP 403. Invalid nonces were rejected. Width checks at 390 and 1440 pixels and the plugin debug log check passed. These were automated sessions.
 - The [recovery fixture](https://github.com/shahidirfan100/objectnest-cache/actions/runs/50285440572/job/155102055076) measured 2.19 ms to build status on a refused localhost connection, 1.41 ms on disk and 2.10 ms after recovery. Writing 100 one-KiB items took 24.25 ms. Reconnecting took 2.76 ms. These are single CI samples of individual functions, not page-load benchmarks.
 
+- A repeat browser run intermittently missed Clear immediately after WP-CLI switched backends. CI now revalidates PHP files on each request and checks the visible backend name. On a production site allow the host’s OPcache revalidation interval before retrying. Verify the label and controls together.
+
 ### Remaining release checks
 
 1. Require the automated in-place 1.0.4 upgrade test to pass on the release commit. Confirm that the old dashboard clear is blocked and Reconnect preserves settings. Check a second site with identical table prefixes and independent salts.

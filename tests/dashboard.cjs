@@ -31,7 +31,10 @@ async function test(browser, role) {
     } else {
         assert.equal(response.status(), 200);
         const clear = page.getByRole('button', { name: 'Clear object cache' });
-        await clear.waitFor();
+        const state = page.locator('.objectnest-state');
+        const expected = process.env.OBJECTNEST_TEST_BACKEND === 'disk' ? 'Disk fallback is active' : 'Memcached is connected';
+        assert.equal((await state.innerText()).trim(), expected);
+        assert.ok(await clear.isVisible(), await page.locator('.objectnest-action-bar').innerText());
         for (const width of [1440, 390]) {
             await page.setViewportSize({ width, height: 1050 });
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Overflow at ' + width);
