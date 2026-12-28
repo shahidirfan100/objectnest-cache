@@ -8,7 +8,7 @@ const action = '/wp-admin/admin-post.php';
 async function test(browser, role) {
     const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1050 } });
     const label = process.env.OBJECTNEST_UPGRADE ? 'upgrade' : process.env.OBJECTNEST_TEST_BACKEND + '-' + role;
-    await inspect(context, label, async ({ measure }) => {
+    await inspect(context, label, async ({ measure, responses }) => {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
     page.on('response', response => {
@@ -129,7 +129,13 @@ async function test(browser, role) {
         await Promise.all([page.waitForURL(/objectnest_notice_type=success/), clear.click()]);
         await page.getByText('Cleared the object cache for this WordPress installation.', { exact: false }).first().waitFor();
     }
-    if (role === 'administrator') await measure(page, 'after-clear');
+    if (role === 'administrator') {
+        await measure(page, 'after-clear');
+        const start = responses.length;
+        assert.equal((await page.goto('/')).status(), 200);
+        await measure(page, 'front-page');
+        assert.ok(!responses.slice(start).some(r => r.url.includes('/wp-content/plugins/objectnest-cache/')), 'Admin-only assets appeared on the front end');
+    }
     console.log(role + ' passed');
     }, entry => role !== 'administrator' && entry.method === 'GET' && entry.url === baseURL + dashboard && entry.status === 403);
 }
