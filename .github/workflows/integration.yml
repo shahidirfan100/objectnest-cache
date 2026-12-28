@@ -92,6 +92,18 @@ jobs:
           php "$WP_CLI_PHAR" --path="$WP_PATH" config set WP_DEBUG_DISPLAY false --raw
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           mkdir screens
+          php "$WP_CLI_PHAR" --path="$WP_PATH" option update show_avatars 0
+          php "$WP_CLI_PHAR" --path="$WP_PATH" theme install twentytwentyfive --activate
+          # --skip-content omits a theme and Chrome's automatic favicon request otherwise hits a broken front-end route.
+          python3 - <<'PY'
+          import os, struct
+          from pathlib import Path
+          pixels = bytes((82, 98, 28, 255)) * (16 * 16)
+          mask = bytes(4 * 16)
+          bitmap = struct.pack("<IIIHHIIIIII", 40, 16, 32, 1, 32, 0, len(pixels), 0, 0, 0, 0) + pixels + mask
+          header = struct.pack("<HHHBBBBHHII", 0, 1, 1, 16, 16, 0, 0, 1, 32, len(bitmap), 22)
+          (Path(os.environ["WP_PATH"]) / "favicon.ico").write_bytes(header + bitmap)
+          PY
       - name: Install WordPress Plugin Check
         if: matrix.wordpress == '7.2'
         run: php "$WP_CLI_PHAR" --path="$WP_PATH" plugin install plugin-check --activate
@@ -197,7 +209,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: objectnest-dashboard
-          path: screens/*.png
+          path: |
+            screens/*.png
+            browser-artifacts/
           retention-days: 14
 
       - name: Save tested installation ZIP
