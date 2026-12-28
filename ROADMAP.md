@@ -107,3 +107,8 @@ WordPress.org directory API snapshot, December 2, 2026. Installs are directory b
 | Combine with page caching in one plugin | No | No | No | No | Yes | Yes |
 
 The [WordPress Transients API documentation](https://developer.wordpress.org/apis/transients/) notes that persistent object caching changes where transients are stored. That makes compatibility checks more valuable than adding unmeasured performance claims. The next release should prioritize integration coverage and operational safety over feature parity.
+
+## Browser QA release gate (December 2026)
+
+- Extend the existing Chrome role, upgrade, both-backend and six-width checks with uncaught JavaScript, console errors and unexpected failed network/HTTP responses, a 30-second local load ceiling, DevTools performance samples and trace artifacts. Exact HTTP 403 permission checks remain separately asserted.
+- Preserve the existing GitHub release workflow's exact-commit CI dependency. A failed browser step blocks release; retain diagnostics for investigation and confirm a green rerun before merging. These tests are isolated fixtures, not production performance benchmarks or a complete accessibility audit.

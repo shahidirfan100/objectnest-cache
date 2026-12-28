@@ -1,15 +1,16 @@
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
+const { inspect } = require('./browser-diagnostics.cjs');
 const baseURL = 'http://127.0.0.1:8090';
 const dashboard = '/wp-admin/admin.php?page=objectnest-cache';
 const action = '/wp-admin/admin-post.php';
 
 async function test(browser, role) {
     const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1050 } });
+    const label = process.env.OBJECTNEST_UPGRADE ? 'upgrade' : process.env.OBJECTNEST_TEST_BACKEND + '-' + role;
+    await inspect(context, label, async ({ measure }) => {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
-    const errors = [];
-    page.on('pageerror', error => errors.push({ url: page.url(), stack: error.stack }));
     page.on('response', response => {
         if (response.request().isNavigationRequest()) {
             console.log(role, response.status(), new URL(response.url()).pathname);
@@ -35,8 +36,7 @@ async function test(browser, role) {
         await page.goto(dashboard);
         assert.equal(await notice.count(), 0);
         assert.equal(await page.getByRole('button', { name: 'Reconnect' }).count(), 0);
-        assert.deepEqual(errors, []);
-        await context.close();
+        await measure(page, 'upgrade');
         console.log('Automatic upgrade and repeat dashboard visit passed');
         return;
     }
@@ -49,6 +49,7 @@ async function test(browser, role) {
         assert.match(await denied.text(), /Access denied/);
     } else {
         assert.equal(response.status(), 200);
+        await measure(page, 'dashboard');
         const clear = page.getByRole('button', { name: 'Clear object cache' });
         const state = page.locator('.objectnest-state');
         const expected = process.env.OBJECTNEST_TEST_BACKEND === 'disk' ? 'Disk fallback is active' : 'Memcached is connected';
@@ -111,13 +112,15 @@ async function test(browser, role) {
                 baseURL, storageState: await context.storageState(),
                 viewport: { width: 1280, height: 1050 }, deviceScaleFactor: 2
             });
+            await inspect(widgetContext, 'dashboard-widget', async ({ measure }) => {
             const home = await widgetContext.newPage();
             await home.goto('/wp-admin/index.php', { waitUntil: 'domcontentloaded' });
             const widget = home.locator('#objectnest_cache_dashboard_widget');
             await widget.locator('.objectnest-widget-metrics').waitFor();
             await home.evaluate(() => document.fonts.ready);
             await widget.screenshot({ path: 'screens/screenshot-4.png' });
-            await widgetContext.close();
+            await measure(home, 'widget');
+            });
         }
         page.once('dialog', dialog => dialog.dismiss());
         await clear.click();
@@ -126,9 +129,9 @@ async function test(browser, role) {
         await Promise.all([page.waitForURL(/objectnest_notice_type=success/), clear.click()]);
         await page.getByText('Cleared the object cache for this WordPress installation.', { exact: false }).first().waitFor();
     }
-    assert.deepEqual(errors, []);
-    await context.close();
+    if (role === 'administrator') await measure(page, 'after-clear');
     console.log(role + ' passed');
+    }, entry => role !== 'administrator' && entry.method === 'GET' && entry.url === baseURL + dashboard && entry.status === 403);
 }
 
 (async () => {
